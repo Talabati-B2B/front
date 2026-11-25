@@ -19,6 +19,7 @@ import {
   updateCartItem,
 } from "../../services/store/storeCartService";
 
+import { useProfile } from "../../context/profileContext";
 import { storeProfile as defaultStoreProfile } from "../../services/store/storeProfile.mock";
 
 import { storeNotifications as defaultNotifications } from "../../services/store/storeNotifications.mock";
@@ -77,6 +78,7 @@ export default function StoreLayout() {
   const [cartError, setCartError] = useState("");
   const [storeOrders, setStoreOrders] = useState([]);
 
+  const { profile } = useProfile();
   const [storeProfile, setStoreProfile] = useState(() =>
     readStoredValue(STORAGE_KEYS.profile, defaultStoreProfile),
   );
@@ -529,7 +531,7 @@ export default function StoreLayout() {
   return (
     <div dir="rtl" className="flex h-screen overflow-hidden bg-[#F7F8FA]">
       <StoreSidebar
-        storeName={storeProfile.storeName}
+        storeName={profile?.businessName ?? ""}
         cartCount={cartItems.reduce((total, item) => total + item.quantity, 0)}
         onNavigate={() => setSearchValue("")}
       />
@@ -542,13 +544,9 @@ export default function StoreLayout() {
           onSearchChange={setSearchValue}
           searchResults={globalSearchResults}
           onSearchResultSelect={handleGlobalSearchSelect}
-          storeName={
-            storeProfile.ownerName ??
-            defaultStoreProfile.ownerName ??
-            storeProfile.storeName
-          }
-          storeRole={storeProfile.accountType ?? "متجر"}
-          avatarSrc={storeProfile.avatarSrc}
+          storeName={profile?.fullName ?? ""}
+          storeRole={profile?.roleLabel ?? ""}
+          avatarSrc={profile?.avatarUrl ?? undefined}
           notifications={notifications}
           onMarkAllNotificationsRead={markAllNotificationsRead}
           onNotificationSelect={handleNotificationSelect}

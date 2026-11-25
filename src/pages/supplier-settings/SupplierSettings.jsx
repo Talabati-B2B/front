@@ -129,7 +129,7 @@ export default function SupplierSettings() {
   const avatarInputRef = useRef(null);
 
   const [profile, setProfile] = useState(initialProfile);
-  const [savedProfile, setSavedProfile] = useState(initialProfile);
+  const [, setSavedProfile] = useState(initialProfile);
   const [profileErrors, setProfileErrors] = useState({});
   const [profileFeedback, setProfileFeedback] = useState(null);
 
@@ -314,7 +314,7 @@ export default function SupplierSettings() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#F5F6F8]" dir="rtl">
-      <Sidebar supplierName={savedProfile.name} avatarSrc={savedProfile.avatar} />
+      <Sidebar />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <div className="shrink-0">

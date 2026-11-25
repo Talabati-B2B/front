@@ -1,5 +1,6 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import { useState } from "react";
+import { useProfile } from "../context/profileContext";
 import {
   FiBarChart2,
   FiBox,
@@ -46,10 +47,14 @@ const supplierNavigation = [
 
 export default function DashboardSidebar({
 
-  supplierName = "المورد",
-  supplierRole = "مورد",
+  supplierName,
+  supplierRole,
   avatarSrc,
 }) {
+  const { profile } = useProfile();
+  supplierName = supplierName ?? profile?.businessName ?? "";
+  supplierRole = supplierRole ?? profile?.roleLabel ?? "";
+  avatarSrc = avatarSrc ?? profile?.avatarUrl;
   const [profileOpen, setProfileOpen] = useState(false);
   const { logout } = useAuth();
   const navigate = useNavigate();

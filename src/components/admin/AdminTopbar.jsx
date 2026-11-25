@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { useProfile } from "../../context/profileContext";
 import { FiBell, FiSearch, FiUser, FiGlobe } from "react-icons/fi";
 import { FaRegMoon } from "react-icons/fa";
 
@@ -7,8 +8,8 @@ export default function AdminTopbar({
   searchPlaceholder = "البحث عن مستخدم، طلب، أو منتج...",
   searchValue,
   onSearchChange,
-  adminName = "المسؤول",
-  adminRole = "مدير النظام",
+  adminName,
+  adminRole,
   avatarSrc,
   notificationCount,
   showNotificationDot = true,
@@ -16,6 +17,10 @@ export default function AdminTopbar({
   onLanguageClick,
 }) {
   const navigate = useNavigate();
+  const { profile } = useProfile();
+  adminName = adminName ?? profile?.fullName ?? "";
+  adminRole = adminRole ?? profile?.roleLabel ?? "";
+  avatarSrc = avatarSrc ?? profile?.avatarUrl;
 
   const hasNotificationCount =
     typeof notificationCount === "number" && notificationCount > 0;

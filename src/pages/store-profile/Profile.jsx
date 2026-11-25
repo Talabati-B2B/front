@@ -13,18 +13,43 @@ import {
   FiFileText,
   FiMail,
   FiPhone,
-  FiX,
 } from "react-icons/fi";
-import { storeProfile as defaultStoreProfile } from "../../services/store/storeProfile.mock";
+import { useProfile } from "../../context/profileContext";
+import {
+  toViewModel,
+  updateProfileDetails,
+  uploadProfileAvatar,
+} from "../../services/profileService/profile";
+import { getApiErrorMessage } from "../../utils/apiError";
 
-function mergeProfile(profile) {
+const EDITABLE = [
+  "firstName",
+  "lastName",
+  "jobTitle",
+  "mobile",
+  "whatsapp",
+  "address",
+  "bio",
+  "services",
+];
+
+const SERVER_FIELD = {
+  first_name: "firstName",
+  last_name: "lastName",
+  job_title: "jobTitle",
+  store_location: "address",
+};
+
+function toForm(profile) {
   return {
-    ...defaultStoreProfile,
-    ...profile,
-    officialDocuments:
-      profile?.officialDocuments ?? defaultStoreProfile.officialDocuments,
-    verificationDocuments:
-      profile?.verificationDocuments ?? defaultStoreProfile.verificationDocuments,
+    firstName: profile.firstName,
+    lastName: profile.lastName,
+    jobTitle: profile.jobTitle,
+    mobile: profile.mobile,
+    whatsapp: profile.whatsapp,
+    address: profile.locationRaw,
+    bio: profile.bio,
+    services: profile.services,
   };
 }
 
@@ -39,6 +64,7 @@ function ProfileField({
   icon: Icon,
   error,
   className = "",
+  readOnly = false,
 }) {
   return (
     <label className={`block min-w-0 ${className}`}>
@@ -62,7 +88,8 @@ function ProfileField({
           value={value ?? ""}
           onChange={onChange}
           dir={dir}
-          className={`h-11 w-full rounded-lg border bg-[#FAFBFC] px-3 text-[12px] text-[#344054] outline-none transition placeholder:text-[#A3A8B1] focus:bg-white focus:ring-2 focus:ring-[#1D73C9]/10 ${
+          readOnly={readOnly}
+          className={`h-11 w-full rounded-lg border bg-[#FAFBFC] px-3 text-[12px] text-[#344054] ${readOnly ? "cursor-default text-[#69707D]" : ""} outline-none transition placeholder:text-[#A3A8B1] focus:bg-white focus:ring-2 focus:ring-[#1D73C9]/10 ${
             Icon ? "pr-9" : ""
           } ${
             error
@@ -88,18 +115,23 @@ function DocumentCard({ document, onView }) {
 
       <div className="min-w-0 flex-1">
         <p className="truncate text-[11px] font-bold text-[#253A5B]">
-          {document.name}
+          {document.title}
         </p>
-        <p className="mt-1 text-[10px] font-semibold text-[#27A35A]">
-          {document.status}
+        <p
+          className={`mt-1 text-[10px] font-semibold ${
+            document.uploaded ? "text-[#27A35A]" : "text-[#98A0AC]"
+          }`}
+        >
+          {document.uploaded ? "مرفوع" : "غير مرفوع"}
         </p>
       </div>
 
       <button
         type="button"
         onClick={() => onView(document)}
-        aria-label={`عرض ${document.name}`}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#667085] transition-colors hover:bg-[#F2F4F7] hover:text-[#20365A]"
+        disabled={!document.url}
+        aria-label={`عرض ${document.title}`}
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#667085] transition-colors hover:bg-[#F2F4F7] hover:text-[#20365A] disabled:cursor-not-allowed disabled:opacity-40"
       >
         <FiEye size={16} aria-hidden="true" />
       </button>
@@ -108,26 +140,48 @@ function DocumentCard({ document, onView }) {
 }
 
 export default function Profile() {
-  const {
-    storeProfile,
-    saveStoreProfile,
-    registerProfileActions,
-  } = useOutletContext() ?? {};
+  const { profile, error, reload } = useProfile();
 
-  const resolvedProfile = useMemo(
-    () => mergeProfile(storeProfile),
-    [storeProfile],
-  );
+  if (!profile) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center text-[13px] text-[#667085]">
+        {error ? (
+          <div className="text-center">
+            <p className="mb-3 text-[#D14343]">{error}</p>
+            <button
+              type="button"
+              onClick={reload}
+              className="rounded-lg bg-[#0B356C] px-4 py-2 text-[12px] font-bold text-white"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        ) : (
+          "جارٍ تحميل الملف الشخصي..."
+        )}
+      </div>
+    );
+  }
 
-  const [form, setForm] = useState(resolvedProfile);
+  return <ProfileForm profile={profile} />;
+}
+
+function ProfileForm({ profile }) {
+  const { registerProfileActions } = useOutletContext() ?? {};
+  const { applyServerProfile } = useProfile();
+
+  const [saved, setSaved] = useState(() => toForm(profile));
+  const [form, setForm] = useState(() => toForm(profile));
   const [errors, setErrors] = useState({});
   const [saveMessage, setSaveMessage] = useState("");
-  const [selectedDocument, setSelectedDocument] = useState(null);
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [avatarUploading, setAvatarUploading] = useState(false);
   const avatarInputRef = useRef(null);
 
   const hasChanges = useMemo(
-    () => JSON.stringify(form) !== JSON.stringify(resolvedProfile),
-    [form, resolvedProfile],
+    () => EDITABLE.some((key) => (form[key] ?? "") !== (saved[key] ?? "")),
+    [form, saved],
   );
 
   const handleChange = (event) => {
@@ -144,102 +198,102 @@ export default function Profile() {
   const validate = useCallback(() => {
     const nextErrors = {};
 
-    if (!form.firstName?.trim()) {
-      nextErrors.firstName = "الاسم الأول مطلوب.";
-    }
-
-    if (!form.lastName?.trim()) {
-      nextErrors.lastName = "اسم العائلة مطلوب.";
-    }
-
-    if (!form.email?.trim()) {
-      nextErrors.email = "البريد الإلكتروني مطلوب.";
-    }
-
-    if (!form.mobile?.trim()) {
-      nextErrors.mobile = "رقم الهاتف مطلوب.";
-    }
-
-    if (!form.storeName?.trim()) {
-      nextErrors.storeName = "اسم المتجر مطلوب.";
-    }
-
-    if (!form.businessType?.trim()) {
-      nextErrors.businessType = "نوع النشاط التجاري مطلوب.";
-    }
-
-    if (!form.address?.trim()) {
-      nextErrors.address = "عنوان المتجر مطلوب.";
-    }
+    if (!form.firstName?.trim()) nextErrors.firstName = "الاسم الأول مطلوب.";
+    if (!form.lastName?.trim()) nextErrors.lastName = "اسم العائلة مطلوب.";
+    if (!form.mobile?.trim()) nextErrors.mobile = "رقم الهاتف مطلوب.";
+    if (!form.address?.trim()) nextErrors.address = "عنوان المتجر مطلوب.";
 
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   }, [form]);
 
   const handleSave = useCallback(() => {
-    if (!validate()) {
+    if (saving || !validate()) {
       setSaveMessage("");
       return;
     }
 
-    const firstName = form.firstName.trim();
-    const lastName = form.lastName.trim();
+    setSaving(true);
+    setSaveError("");
 
-    const nextProfile = {
-      ...form,
-      firstName,
-      lastName,
-      ownerName: `${firstName} ${lastName}`.trim(),
-      email: form.email.trim(),
+    updateProfileDetails({
+      first_name: form.firstName.trim(),
+      last_name: form.lastName.trim(),
+      job_title: form.jobTitle?.trim() ?? "",
       mobile: form.mobile.trim(),
       whatsapp: form.whatsapp?.trim() ?? "",
-      storeName: form.storeName.trim(),
-      businessType: form.businessType.trim(),
-      address: form.address.trim(),
+      store_location: form.address.trim(),
       bio: form.bio?.trim() ?? "",
       services: form.services?.trim() ?? "",
-    };
+    })
+      .then((response) => {
+        applyServerProfile(response);
+        const next = toForm(toViewModel(response));
+        setSaved(next);
+        setForm(next);
+        setSaveMessage("تم حفظ التعديلات بنجاح.");
+      })
+      .catch((requestError) => {
+        const serverErrors = requestError?.response?.data?.errors ?? {};
+        const mapped = {};
 
-    saveStoreProfile?.(nextProfile);
-    setForm(nextProfile);
-    setSaveMessage("تم حفظ التعديلات محلياً.");
-  }, [form, saveStoreProfile, validate]);
+        Object.entries(serverErrors).forEach(([key, messages]) => {
+          mapped[SERVER_FIELD[key] ?? key] = [].concat(messages)[0];
+        });
+
+        setErrors(mapped);
+        setSaveError(getApiErrorMessage(requestError, "تعذّر حفظ التعديلات."));
+      })
+      .finally(() => setSaving(false));
+  }, [form, saving, validate, applyServerProfile]);
 
   const handleCancel = useCallback(() => {
-    setForm(resolvedProfile);
+    setForm(saved);
     setErrors({});
     setSaveMessage("");
-  }, [resolvedProfile]);
+    setSaveError("");
+  }, [saved]);
 
   useEffect(() => {
     registerProfileActions?.({
       onSave: handleSave,
       onCancel: handleCancel,
-      hasChanges,
+      hasChanges: hasChanges && !saving,
     });
 
     return () => {
       registerProfileActions?.(null);
     };
-  }, [handleCancel, handleSave, hasChanges, registerProfileActions]);
+  }, [handleCancel, handleSave, hasChanges, saving, registerProfileActions]);
 
   const handleAvatarUpload = (event) => {
     const file = event.target.files?.[0];
+    event.target.value = "";
 
-    if (!file) {
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setSaveError("يرجى اختيار ملف صورة صالح.");
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      setForm((current) => ({
-        ...current,
-        avatarSrc: String(reader.result ?? ""),
-      }));
-      setSaveMessage("");
-    };
-    reader.readAsDataURL(file);
-    event.target.value = "";
+    setAvatarUploading(true);
+    setSaveError("");
+    setSaveMessage("");
+
+    uploadProfileAvatar(file)
+      .then((response) => {
+        applyServerProfile(response);
+        setSaveMessage("تم تحديث الصورة الشخصية.");
+      })
+      .catch((requestError) => {
+        setSaveError(getApiErrorMessage(requestError, "تعذّر رفع الصورة."));
+      })
+      .finally(() => setAvatarUploading(false));
+  };
+
+  const openDocument = (document) => {
+    if (document.url) window.open(document.url, "_blank", "noopener,noreferrer");
   };
 
   return (
@@ -264,14 +318,14 @@ export default function Profile() {
             {/* Avatar */}
             <div className="relative -mt-[62px] shrink-0 sm:-mt-[66px]">
               <div className="flex h-[124px] w-[124px] items-center justify-center overflow-hidden rounded-full border-[5px] border-white bg-[#F97316] text-[46px] font-bold text-white shadow-[0_4px_14px_rgba(15,23,42,0.16)] sm:h-[132px] sm:w-[132px]">
-                {form.avatarSrc ? (
+                {profile.avatarUrl ? (
                   <img
-                    src={form.avatarSrc}
-                    alt={form.ownerName || form.storeName}
+                    src={profile.avatarUrl}
+                    alt={profile.fullName}
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <span>{form.firstName?.trim()?.charAt(0) || "م"}</span>
+                  <span>{form.firstName?.trim()?.charAt(0) || profile.initial || "م"}</span>
                 )}
               </div>
 
@@ -279,6 +333,7 @@ export default function Profile() {
                 type="button"
                 onClick={() => avatarInputRef.current?.click()}
                 aria-label="تغيير الصورة الشخصية"
+                disabled={avatarUploading}
                 className="absolute bottom-1 left-1 flex h-10 w-10 items-center justify-center rounded-full border-[3px] border-white bg-[#0B356C] text-white shadow-md transition-colors hover:bg-[#082A57]"
               >
                 <FiCamera size={17} aria-hidden="true" />
@@ -290,21 +345,21 @@ export default function Profile() {
               <div className="flex flex-wrap items-center justify-center gap-3 sm:justify-start">
                 <h2 className="max-w-full truncate text-[20px] font-bold text-[#102F59]">
                   {`${form.firstName ?? ""} ${form.lastName ?? ""}`.trim() ||
-                    form.storeName}
+                    profile.businessName}
                 </h2>
 
                 <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#DDF8E8] px-3 py-1.5 text-[10px] font-bold text-[#16834B]">
                   <span className="h-2 w-2 rounded-full bg-[#22C55E]" />
-                  {form.status || "فعال"}
+                  {profile.statusLabel}
                 </span>
               </div>
 
               <p className="mt-1.5 truncate text-[11px] font-medium text-[#667085]">
-                {form.storeName}
+                {profile.businessName}
               </p>
 
               <p className="mt-1 truncate text-[10px] text-[#98A0AC]" dir="ltr">
-                {form.email}
+                {profile.email}
               </p>
             </div>
           </div>
@@ -312,6 +367,12 @@ export default function Profile() {
       </div>
 
       <div className="mx-auto w-full max-w-[1180px] space-y-4 px-4 sm:px-6">
+        {saveError ? (
+          <div className="rounded-lg border border-[#F2C6C6] bg-[#FFF5F5] px-4 py-3 text-[11px] font-semibold text-[#D14343]">
+            {saveError}
+          </div>
+        ) : null}
+
         {saveMessage ? (
           <div className="flex items-center gap-2 rounded-lg border border-[#CDEDD9] bg-[#F0FBF4] px-4 py-3 text-[11px] font-semibold text-[#16834B]">
             <FiCheckCircle size={16} aria-hidden="true" />
@@ -354,17 +415,10 @@ export default function Profile() {
             </div>
 
             <ProfileField
-              label="الدولة"
-              name="country"
-              value={form.country}
-              onChange={handleChange}
-            />
-
-            <ProfileField
-              label="نوع الحساب"
-              name="accountType"
-              value={form.accountType}
-              onChange={handleChange}
+              label="حالة الحساب"
+              name="accountStatus"
+              value={profile.statusLabel}
+              readOnly
             />
           </div>
         </article>
@@ -401,11 +455,9 @@ export default function Profile() {
                 label="البريد الإلكتروني"
                 name="email"
                 type="email"
-                value={form.email}
-                onChange={handleChange}
-                required
+                value={profile.email}
+                readOnly
                 icon={FiMail}
-                error={errors.email}
                 dir="ltr"
               />
             </div>
@@ -422,19 +474,15 @@ export default function Profile() {
             <ProfileField
               label="اسم المتجر"
               name="storeName"
-              value={form.storeName}
-              onChange={handleChange}
-              required
-              error={errors.storeName}
+              value={profile.businessName}
+              readOnly
             />
 
             <ProfileField
               label="نوع النشاط التجاري"
               name="businessType"
-              value={form.businessType}
-              onChange={handleChange}
-              required
-              error={errors.businessType}
+              value={profile.storeType}
+              readOnly
             />
 
             <div className="md:col-span-2">
@@ -456,17 +504,14 @@ export default function Profile() {
             <h3 className="text-[15px] font-bold text-[#193A67]">
               المستندات الرسمية
             </h3>
-            <span className="rounded-full bg-[#DDF8E8] px-2.5 py-1 text-[9px] font-bold text-[#16834B]">
-              {form.officialDocuments?.length ?? 0} مستند
-            </span>
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {(form.officialDocuments ?? []).map((document) => (
+            {profile.documents.map((document) => (
               <DocumentCard
                 key={document.id}
                 document={document}
-                onView={setSelectedDocument}
+                onView={openDocument}
               />
             ))}
           </div>
@@ -475,7 +520,7 @@ export default function Profile() {
         {/* About */}
         <article className="rounded-xl border border-[#E2E6EB] bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)] sm:p-5">
           <h3 className="mb-4 text-[15px] font-bold text-[#193A67]">
-            نبذة عن الشركة
+            نبذة عن المتجر
           </h3>
 
           <label className="block">
@@ -515,64 +560,6 @@ export default function Profile() {
         </footer>
       </div>
 
-      {selectedDocument ? (
-        <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4"
-          onMouseDown={() => setSelectedDocument(null)}
-          role="presentation"
-        >
-          <div
-            dir="rtl"
-            className="w-full max-w-md rounded-xl bg-white p-5 shadow-2xl"
-            onMouseDown={(event) => event.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="store-document-title"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#E8F1FF] text-[#2563A9]">
-                  <FiFileText size={18} aria-hidden="true" />
-                </span>
-                <div>
-                  <h3
-                    id="store-document-title"
-                    className="text-[14px] font-bold text-[#20365A]"
-                  >
-                    {selectedDocument.name}
-                  </h3>
-                  <p className="mt-1 text-[10px] text-[#27A35A]">
-                    {selectedDocument.status}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setSelectedDocument(null)}
-                aria-label="إغلاق"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#667085] hover:bg-[#F2F4F7]"
-              >
-                <FiX size={17} aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="mt-5 rounded-lg border border-[#E4E7EC] bg-[#FAFBFC] px-4 py-5 text-center">
-              <FiFileText
-                size={28}
-                aria-hidden="true"
-                className="mx-auto text-[#667085]"
-              />
-              <p className="mt-3 text-[11px] font-semibold text-[#344054]">
-                {selectedDocument.fileName}
-              </p>
-              <p className="mt-1 text-[10px] text-[#8A9099]">
-                معاينة محلية للمستند فقط، بدون اتصال بالخادم.
-              </p>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </section>
   );
 }

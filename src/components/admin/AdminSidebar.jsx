@@ -1,4 +1,5 @@
 import { NavLink } from "react-router-dom";
+import { useProfile } from "../../context/profileContext";
 import {
   FiBarChart2,
   FiBell,
@@ -63,10 +64,14 @@ const adminNavigation = [
 ];
 
 export default function AdminSidebar({
-  adminName = "المشرف العام",
-  adminRole = "مدير النظام",
+  adminName,
+  adminRole,
   avatarSrc,
 }) {
+  const { profile } = useProfile();
+  adminName = adminName ?? profile?.fullName ?? "";
+  adminRole = adminRole ?? profile?.roleLabel ?? "";
+  avatarSrc = avatarSrc ?? profile?.avatarUrl;
   return (
     <aside
       dir="rtl"

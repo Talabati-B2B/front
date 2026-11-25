@@ -18,6 +18,7 @@ const STATUS_LABELS = {
 const ROLE_LABELS = {
   store: 'متجر',
   supplier: 'مورد',
+  admin: 'مدير النظام',
 }
 
 // أرقام لاتينية بأسماء أشهر عربية -> "07 يوليو 2026"
@@ -59,8 +60,16 @@ export function toViewModel({ data }) {
 
   return {
     fullName: fullName || '—',
+    firstName: user.first_name ?? '',
+    lastName: user.last_name ?? '',
     initial: (user.first_name ?? '').charAt(0),
     email: user.email ?? '',
+    jobTitle: user.job_title ?? '',
+    avatarUrl: user.avatar_url ?? null,
+    bio: profile.bio ?? '',
+    services: profile.services ?? '',
+    // الموقع الخام (بلا '—') للنماذج القابلة للتعديل
+    locationRaw: (isSupplier ? profile.company_location : profile.store_location) ?? '',
     role,
     roleLabel: ROLE_LABELS[role] ?? role,
     status,
@@ -150,4 +159,22 @@ export function uploadProfileImage(file) {
     action: 'profile-image',
     file,
   })
+}
+
+
+// ---- تعديل الملف الشخصي (مسارات حقيقية) ----
+
+// PUT /api/user/profile/details — يرجّع نفس شكل fetchUserProfile
+export async function updateProfileDetails(payload) {
+  const res = await api.put('/api/user/profile/details', payload)
+  return res.data
+}
+
+// POST /api/user/profile/avatar (multipart) — صورة الحساب
+export async function uploadProfileAvatar(file) {
+  const form = new FormData()
+  form.append('avatar', file)
+
+  const res = await api.post('/api/user/profile/avatar', form)
+  return res.data
 }
