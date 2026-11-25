@@ -1,4 +1,5 @@
 import { NavLink } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import {
   FiBarChart2,
   FiBell,
@@ -63,10 +64,16 @@ const adminNavigation = [
 ];
 
 export default function AdminSidebar({
-  adminName = "المشرف العام",
+  adminName: adminNameProp,
   adminRole = "مدير النظام",
   avatarSrc,
 }) {
+  const { user } = useAuth();
+  const adminName =
+    adminNameProp ||
+    [user?.first_name, user?.last_name].filter(Boolean).join(" ") ||
+    "المشرف العام";
+
   return (
     <aside
       dir="rtl"

@@ -1,3 +1,4 @@
+import { useAuth } from "../../context/AuthContext";
 import { useRef, useState } from "react";
 import {
   AlertCircle,
@@ -18,12 +19,17 @@ import {
 import Sidebar from "../../components/Sidebar";
 import Topbar from "../../components/Topbar";
 
-const initialProfile = {
-  name: "مستودع الأمانة",
-  email: "supplier@talabati.ps",
-  phone: "0599123456",
-  avatar: "",
-};
+// إعدادات الحساب تبدأ من بيانات المورد الحقيقية المسجّلة
+function profileFromUser(user) {
+  return {
+    name:
+      user?.supplier?.company_name ||
+      [user?.first_name, user?.last_name].filter(Boolean).join(" "),
+    email: user?.email ?? "",
+    phone: user?.mobile ?? "",
+    avatar: user?.avatar_url ?? "",
+  };
+}
 
 const initialWarehouse = {
   locationName: "غزة - الرمال",
@@ -128,8 +134,9 @@ function Toggle({ checked, onChange, label, description }) {
 export default function SupplierSettings() {
   const avatarInputRef = useRef(null);
 
-  const [profile, setProfile] = useState(initialProfile);
-  const [savedProfile, setSavedProfile] = useState(initialProfile);
+  const { user: authUser } = useAuth();
+  const [profile, setProfile] = useState(() => profileFromUser(authUser));
+  const [savedProfile, setSavedProfile] = useState(() => profileFromUser(authUser));
   const [profileErrors, setProfileErrors] = useState({});
   const [profileFeedback, setProfileFeedback] = useState(null);
 

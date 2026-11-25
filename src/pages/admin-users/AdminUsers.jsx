@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Swal from "sweetalert2";
 import { useNavigate } from "react-router-dom";
 import {
   FiCheck,
@@ -16,304 +17,38 @@ import {
 } from "react-icons/fi";
 import {
   ACCOUNT_STATUS,
-  ensureApprovalAccount,
-  getApprovalAccounts,
-  updateApprovalStatusByEmail,
-} from "../../services/accountApproval.mock";
+  approveAccount,
+  fetchApprovalAccounts,
+  rejectAccount,
+  requestAccountChanges,
+} from "../../services/admin/accountApproval";
+import { getApiErrorMessage } from "../../utils/apiError";
 
 const PAGE_SIZE = 5;
 
-const initialUsers = [
-  {
-    id: 1,
-    name: "شركة النخيل للتجارة",
-    accountType: "مورد",
-    email: "info@alnakheel.ps",
-    phone: "0599123456",
-    activityType: "تاجر جملة",
-    category: "مواد غذائية",
-    region: "دير البلح",
-    status: "قيد المراجعة",
-    joinDate: "2026-07-24",
-  },
-  {
-    id: 2,
-    name: "شركة النخيل للتجارة",
-    accountType: "مورد",
-    email: "sales@alnakheel.ps",
-    phone: "0597442211",
-    activityType: "مصنع",
-    category: "منظفات",
-    region: "غزة",
-    status: "قيد المراجعة",
-    joinDate: "2026-07-14",
-  },
-  {
-    id: 3,
-    name: "شركة النخيل للتجارة",
-    accountType: "مورد",
-    email: "home@alnakheel.ps",
-    phone: "0598441133",
-    activityType: "مستورد",
-    category: "أدوات منزلية",
-    region: "المغازي",
-    status: "قيد المراجعة",
-    joinDate: "2026-07-11",
-  },
-  {
-    id: 4,
-    name: "شركة النخيل للتجارة",
-    accountType: "مورد",
-    email: "supplies@alnakheel.ps",
-    phone: "0595127788",
-    activityType: "تاجر جملة",
-    category: "مستلزمات",
-    region: "النصيرات",
-    status: "قيد المراجعة",
-    joinDate: "2026-07-10",
-  },
-  {
-    id: 5,
-    name: "شركة النخيل للتجارة",
-    accountType: "مورد",
-    email: "food@alnakheel.ps",
-    phone: "0594112688",
-    activityType: "تاجر جملة",
-    category: "مواد غذائية",
-    region: "خانيونس",
-    status: "قيد المراجعة",
-    joinDate: "2026-07-05",
-  },
-  {
-    id: 6,
-    name: "مخازن الأمانة",
-    accountType: "مورد",
-    email: "alamana.supplier@example.com",
-    phone: "0599123451",
-    activityType: "تاجر جملة",
-    category: "مواد غذائية",
-    region: "غزة",
-    status: "مقبول",
-    joinDate: "2026-06-29",
-  },
-  {
-    id: 7,
-    name: "شركة البركة للتوزيع",
-    accountType: "مورد",
-    email: "baraka.dist@example.com",
-    phone: "0597336142",
-    activityType: "مستورد",
-    category: "مواد غذائية",
-    region: "دير البلح",
-    status: "تحتاج تعديلات",
-    joinDate: "2026-06-26",
-  },
-  {
-    id: 8,
-    name: "مؤسسة الخير التجارية",
-    accountType: "مورد",
-    email: "alkhair.trade@example.com",
-    phone: "0598546321",
-    activityType: "تاجر جملة",
-    category: "مستلزمات",
-    region: "خانيونس",
-    status: "مقبول",
-    joinDate: "2026-06-20",
-  },
-  {
-    id: 9,
-    name: "شركة الإمداد الحديثة",
-    accountType: "مورد",
-    email: "supply.modern@example.com",
-    phone: "0594812637",
-    activityType: "مصنع",
-    category: "منظفات",
-    region: "غزة",
-    status: "مرفوض",
-    joinDate: "2026-06-16",
-  },
-  {
-    id: 10,
-    name: "مخازن الندى",
-    accountType: "مورد",
-    email: "alnada.supplier@example.com",
-    phone: "0596247851",
-    activityType: "تاجر جملة",
-    category: "مواد غذائية",
-    region: "النصيرات",
-    status: "مقبول",
-    joinDate: "2026-06-12",
-  },
-  {
-    id: 11,
-    name: "متجر النخبة",
-    accountType: "متجر",
-    email: "elite.store@example.com",
-    phone: "0568452101",
-    activityType: "سوبر ماركت",
-    category: "مواد غذائية",
-    region: "دير البلح",
-    status: "قيد المراجعة",
-    joinDate: "2026-07-24",
-  },
-  {
-    id: 12,
-    name: "متجر الجودة",
-    accountType: "متجر",
-    email: "quality.store@example.com",
-    phone: "0568452102",
-    activityType: "مواد غذائية وتموينية",
-    category: "منظفات",
-    region: "غزة",
-    status: "قيد المراجعة",
-    joinDate: "2026-07-14",
-  },
-  {
-    id: 13,
-    name: "سوبر ماركت الأمل",
-    accountType: "متجر",
-    email: "alamal.market@example.com",
-    phone: "0569127584",
-    activityType: "مواد غذائية",
-    category: "أدوات منزلية",
-    region: "المغازي",
-    status: "قيد المراجعة",
-    joinDate: "2026-07-11",
-  },
-  {
-    id: 14,
-    name: "مخبز السلام",
-    accountType: "متجر",
-    email: "alsalam.bakery@example.com",
-    phone: "0568452104",
-    activityType: "مخبز ومعجنات",
-    category: "مستلزمات",
-    region: "النصيرات",
-    status: "قيد المراجعة",
-    joinDate: "2026-07-10",
-  },
-  {
-    id: 15,
-    name: "مطعم الشام",
-    accountType: "متجر",
-    email: "alsham.restaurant@example.com",
-    phone: "0568452105",
-    activityType: "مطعم وجبات سريعة",
-    category: "مواد غذائية",
-    region: "خانيونس",
-    status: "قيد المراجعة",
-    joinDate: "2026-07-05",
-  },
-  {
-    id: 16,
-    name: "متجر النور",
-    accountType: "متجر",
-    email: "alnoor.store@example.com",
-    phone: "0568452190",
-    activityType: "سوبر ماركت",
-    category: "مواد غذائية",
-    region: "غزة",
-    status: "مقبول",
-    joinDate: "2026-06-30",
-  },
-  {
-    id: 17,
-    name: "متجر الوفاء",
-    accountType: "متجر",
-    email: "alwafaa.store@example.com",
-    phone: "0567029143",
-    activityType: "مواد غذائية وتموينية",
-    category: "منظفات",
-    region: "دير البلح",
-    status: "تحتاج تعديلات",
-    joinDate: "2026-06-27",
-  },
-  {
-    id: 18,
-    name: "أسواق الهدى",
-    accountType: "متجر",
-    email: "alhuda.market@example.com",
-    phone: "0568912734",
-    activityType: "مواد غذائية",
-    category: "مواد غذائية",
-    region: "النصيرات",
-    status: "مقبول",
-    joinDate: "2026-06-21",
-  },
-  {
-    id: 19,
-    name: "متجر السلام",
-    accountType: "متجر",
-    email: "alsalam.store@example.com",
-    phone: "0565379182",
-    activityType: "سوبر ماركت",
-    category: "مستلزمات",
-    region: "خانيونس",
-    status: "مرفوض",
-    joinDate: "2026-06-18",
-  },
-  {
-    id: 20,
-    name: "مركز الوفاق التجاري",
-    accountType: "متجر",
-    email: "alwefaq.center@example.com",
-    phone: "0563248719",
-    activityType: "مواد غذائية وتموينية",
-    category: "أدوات منزلية",
-    region: "غزة",
-    status: "مقبول",
-    joinDate: "2026-06-14",
-  },
-];
-
 const statusLabels = {
-  [ACCOUNT_STATUS.PENDING]: "قيد المراجعة",
-  [ACCOUNT_STATUS.NEEDS_CHANGES]: "تحتاج تعديلات",
+  [ACCOUNT_STATUS.UNDER_REVIEW]: "قيد المراجعة",
+  [ACCOUNT_STATUS.NEED_CHANGES]: "تحتاج تعديلات",
   [ACCOUNT_STATUS.APPROVED]: "مقبول",
   [ACCOUNT_STATUS.REJECTED]: "مرفوض",
 };
 
-const labelToStatus = {
-  "قيد المراجعة": ACCOUNT_STATUS.PENDING,
-  "تحتاج تعديلات": ACCOUNT_STATUS.NEEDS_CHANGES,
-  مقبول: ACCOUNT_STATUS.APPROVED,
-  مرفوض: ACCOUNT_STATUS.REJECTED,
-};
-
-function buildSyncedUsers() {
-  initialUsers.forEach((user) => {
-    ensureApprovalAccount(
-      {
-        ...user,
-        submittedDate: user.joinDate,
-      },
-      labelToStatus[user.status] ?? ACCOUNT_STATUS.PENDING,
-    );
-  });
-
-  const byEmail = new Map(
-    initialUsers.map((user) => [user.email.toLowerCase(), user]),
-  );
-
-  return getApprovalAccounts()
-    .filter((account) => account.accountType === "مورد" || account.accountType === "متجر")
-    .map((account) => {
-      const base = byEmail.get(account.email.toLowerCase());
-
-      return {
-        id: base?.id ?? `approval-${account.id}`,
-        approvalId: account.id,
-        name: account.name || base?.name || "حساب",
-        accountType: account.accountType,
-        email: account.email,
-        phone: account.phone || base?.phone || "—",
-        activityType: base?.activityType || "—",
-        category: base?.category || "—",
-        region: base?.region || "—",
-        status: statusLabels[account.status] ?? account.status,
-        joinDate: base?.joinDate || account.submittedDate,
-      };
-    });
+// حسابات الموردين والمتاجر الحقيقية كما سجّلها أصحابها (من مسارات الأدمن)
+function toUserRow(account) {
+  return {
+    id: account.id,
+    name: account.name,
+    ownerName: account.ownerName,
+    accountType: account.accountType,
+    email: account.email,
+    phone: account.phone || "—",
+    activityType: account.businessType || "—",
+    category: account.businessType || "—",
+    region: account.location || "—",
+    status: statusLabels[account.status] ?? account.status,
+    joinDate: account.submittedAt ? account.submittedAt.slice(0, 10) : "",
+    documentUrl: account.documentUrl,
+  };
 }
 
 const statusStyles = {
@@ -354,6 +89,7 @@ function StatusBadge({ status }) {
 }
 
 function formatDate(dateString) {
+  if (!dateString) return "—";
   const [year, month, day] = dateString.split("-");
   return `${year}/${month}/${day}`;
 }
@@ -369,7 +105,9 @@ function initials(name) {
 
 export default function AdminUsers() {
   const navigate = useNavigate();
-  const [users, setUsers] = useState(() => buildSyncedUsers());
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [activeTab, setActiveTab] = useState("مورد");
   const [searchTerm, setSearchTerm] = useState("");
   const [activityFilter, setActivityFilter] = useState("الكل");
@@ -487,25 +225,70 @@ export default function AdminUsers() {
   const startIndex = (safeCurrentPage - 1) * PAGE_SIZE;
   const visibleUsers = filteredUsers.slice(startIndex, startIndex + PAGE_SIZE);
 
-  const updateAccountStatus = (accountId, status, reason = null) => {
+  useEffect(() => {
+    let active = true;
+
+    fetchApprovalAccounts()
+      .then((accounts) => {
+        if (active) setUsers(accounts.map(toUserRow));
+      })
+      .catch((error) => {
+        if (active) setLoadError(getApiErrorMessage(error));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const updateAccountStatus = async (accountId, status, reason = null) => {
     const target = users.find((user) => String(user.id) === String(accountId));
     if (!target) return;
 
-    const updated = updateApprovalStatusByEmail(target.email, status, reason);
-    if (!updated) return;
+    let finalReason = reason;
 
-    const nextStatus = statusLabels[updated.status] ?? updated.status;
+    // السيرفر يشترط سبباً عند طلب التعديلات
+    if (status === ACCOUNT_STATUS.NEED_CHANGES && !finalReason) {
+      const { value, isConfirmed } = await Swal.fire({
+        title: "طلب تعديلات",
+        input: "textarea",
+        inputLabel: `ما التعديلات المطلوبة من ${target.name}؟`,
+        inputValidator: (text) => (!text?.trim() ? "اكتب سبب التعديل" : undefined),
+        showCancelButton: true,
+        confirmButtonText: "إرسال",
+        cancelButtonText: "إلغاء",
+      });
+
+      if (!isConfirmed) return;
+      finalReason = value.trim();
+    }
+
+    try {
+      if (status === ACCOUNT_STATUS.APPROVED) {
+        await approveAccount(accountId);
+      } else if (status === ACCOUNT_STATUS.REJECTED) {
+        await rejectAccount(accountId, finalReason);
+      } else if (status === ACCOUNT_STATUS.NEED_CHANGES) {
+        await requestAccountChanges(accountId, finalReason);
+      }
+    } catch (error) {
+      Swal.fire({ icon: "error", title: "تعذّر تحديث الحساب", text: getApiErrorMessage(error) });
+      return;
+    }
+
+    const nextStatus = statusLabels[status] ?? status;
     setUsers((current) =>
       current.map((user) =>
-        user.email.toLowerCase() === target.email.toLowerCase()
-          ? { ...user, status: nextStatus, approvalId: updated.id }
-          : user,
+        String(user.id) === String(accountId) ? { ...user, status: nextStatus } : user,
       ),
     );
 
     setSelectedAccount((current) =>
-      current?.email?.toLowerCase() === target.email.toLowerCase()
-        ? { ...current, status: nextStatus, approvalId: updated.id }
+      String(current?.id) === String(accountId)
+        ? { ...current, status: nextStatus }
         : current,
     );
   };
@@ -777,7 +560,7 @@ export default function AdminUsers() {
                           <button
                             type="button"
                             onClick={() =>
-                              updateAccountStatus(user.id, ACCOUNT_STATUS.NEEDS_CHANGES)
+                              updateAccountStatus(user.id, ACCOUNT_STATUS.NEED_CHANGES)
                             }
                             disabled={user.status === "تحتاج تعديلات"}
                             className="flex h-8 w-8 items-center justify-center rounded-[8px] border border-[#D6DADF] bg-white text-[#40577B] transition-colors hover:bg-[#EEF3FA] disabled:cursor-not-allowed disabled:opacity-35"
@@ -808,7 +591,9 @@ export default function AdminUsers() {
                           <FiUsers size={21} aria-hidden="true" />
                         </span>
                         <p className="mt-3 text-[13px] font-semibold text-[#00163B]">
-                          لا توجد نتائج مطابقة
+                          {loading
+                            ? "جاري تحميل الحسابات..."
+                            : loadError || "لا توجد نتائج مطابقة"}
                         </p>
                         <p className="mt-1 text-[11px] text-[#8A8D95]">
                           جرّب تغيير البحث أو خيارات التصفية
@@ -953,7 +738,7 @@ export default function AdminUsers() {
               <button
                 type="button"
                 onClick={() =>
-                  updateAccountStatus(selectedAccount.id, ACCOUNT_STATUS.NEEDS_CHANGES)
+                  updateAccountStatus(selectedAccount.id, ACCOUNT_STATUS.NEED_CHANGES)
                 }
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#EEF3FA] px-4 text-[11px] font-semibold text-[#40577B] transition hover:bg-[#E2E9F3]"
               >

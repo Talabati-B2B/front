@@ -15,7 +15,6 @@ import ProfileHeader from '../../components/ProfileHeader'
 import DocumentsCard from '../../components/DocumentsCard'
 import ContactCard from '../../components/ContactCard'
 import NotesCard from '../../components/NotesCard'
-import { resubmitApprovalAccountByEmail } from '../../services/accountApproval.mock'
 import PendingStatusBar from '../../components/PendingStatusBar'
 
 function SupplierPendingDashboard() {
@@ -78,9 +77,8 @@ function SupplierPendingDashboard() {
   const displayProfile = profile
 
   const handleResubmit = () => {
-    // نموذج تعديل البيانات لم يُبنَ بعد؛ مسار التحديث على السيرفر يشترط رفع
-    // المستندات. إلى حين ذلك نكتفي بإعادة قراءة الحالة من السيرفر.
-    resubmitApprovalAccountByEmail(profile.email)
+    // نموذج إعادة الإرسال (PUT /api/user/profile/update) لم يُبنَ بعد؛ نعيد
+    // قراءة حالة الحساب من السيرفر فقط.
     refreshUser().catch(() => {})
   }
 

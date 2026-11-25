@@ -15,16 +15,12 @@ import {
   FiPhone,
   FiX,
 } from "react-icons/fi";
-import { storeProfile as defaultStoreProfile } from "../../services/store/storeProfile.mock";
+import { getApiErrorMessage } from "../../utils/apiError";
 
 function mergeProfile(profile) {
   return {
-    ...defaultStoreProfile,
     ...profile,
-    officialDocuments:
-      profile?.officialDocuments ?? defaultStoreProfile.officialDocuments,
-    verificationDocuments:
-      profile?.verificationDocuments ?? defaultStoreProfile.verificationDocuments,
+    officialDocuments: profile?.officialDocuments ?? [],
   };
 }
 
@@ -39,6 +35,7 @@ function ProfileField({
   icon: Icon,
   error,
   className = "",
+  readOnly = false,
 }) {
   return (
     <label className={`block min-w-0 ${className}`}>
@@ -62,13 +59,14 @@ function ProfileField({
           value={value ?? ""}
           onChange={onChange}
           dir={dir}
+          readOnly={readOnly}
           className={`h-11 w-full rounded-lg border bg-[#FAFBFC] px-3 text-[12px] text-[#344054] outline-none transition placeholder:text-[#A3A8B1] focus:bg-white focus:ring-2 focus:ring-[#1D73C9]/10 ${
             Icon ? "pr-9" : ""
           } ${
             error
               ? "border-[#E25B5B] focus:border-[#E25B5B]"
               : "border-[#E1E5EA] focus:border-[#6EA8DE]"
-          }`}
+          } ${readOnly ? "cursor-default text-[#69707D]" : ""}`}
         />
       </div>
 
@@ -111,6 +109,7 @@ export default function Profile() {
   const {
     storeProfile,
     saveStoreProfile,
+    uploadStoreAvatar,
     registerProfileActions,
   } = useOutletContext() ?? {};
 
@@ -120,8 +119,16 @@ export default function Profile() {
   );
 
   const [form, setForm] = useState(resolvedProfile);
+  const [syncedProfile, setSyncedProfile] = useState(resolvedProfile);
   const [errors, setErrors] = useState({});
   const [saveMessage, setSaveMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+
+  // حين تصل بيانات الحساب من السيرفر (أو بعد الحفظ) نعيد ضبط النموذج عليها
+  if (syncedProfile !== resolvedProfile) {
+    setSyncedProfile(resolvedProfile);
+    setForm(resolvedProfile);
+  }
   const [selectedDocument, setSelectedDocument] = useState(null);
   const avatarInputRef = useRef(null);
 
@@ -152,20 +159,8 @@ export default function Profile() {
       nextErrors.lastName = "اسم العائلة مطلوب.";
     }
 
-    if (!form.email?.trim()) {
-      nextErrors.email = "البريد الإلكتروني مطلوب.";
-    }
-
     if (!form.mobile?.trim()) {
       nextErrors.mobile = "رقم الهاتف مطلوب.";
-    }
-
-    if (!form.storeName?.trim()) {
-      nextErrors.storeName = "اسم المتجر مطلوب.";
-    }
-
-    if (!form.businessType?.trim()) {
-      nextErrors.businessType = "نوع النشاط التجاري مطلوب.";
     }
 
     if (!form.address?.trim()) {
@@ -176,33 +171,21 @@ export default function Profile() {
     return Object.keys(nextErrors).length === 0;
   }, [form]);
 
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback(async () => {
     if (!validate()) {
       setSaveMessage("");
       return;
     }
 
-    const firstName = form.firstName.trim();
-    const lastName = form.lastName.trim();
+    setErrorMessage("");
 
-    const nextProfile = {
-      ...form,
-      firstName,
-      lastName,
-      ownerName: `${firstName} ${lastName}`.trim(),
-      email: form.email.trim(),
-      mobile: form.mobile.trim(),
-      whatsapp: form.whatsapp?.trim() ?? "",
-      storeName: form.storeName.trim(),
-      businessType: form.businessType.trim(),
-      address: form.address.trim(),
-      bio: form.bio?.trim() ?? "",
-      services: form.services?.trim() ?? "",
-    };
-
-    saveStoreProfile?.(nextProfile);
-    setForm(nextProfile);
-    setSaveMessage("تم حفظ التعديلات محلياً.");
+    try {
+      await saveStoreProfile?.(form);
+      setSaveMessage("تم حفظ التعديلات بنجاح.");
+    } catch (error) {
+      setSaveMessage("");
+      setErrorMessage(getApiErrorMessage(error));
+    }
   }, [form, saveStoreProfile, validate]);
 
   const handleCancel = useCallback(() => {
@@ -223,23 +206,22 @@ export default function Profile() {
     };
   }, [handleCancel, handleSave, hasChanges, registerProfileActions]);
 
-  const handleAvatarUpload = (event) => {
+  const handleAvatarUpload = async (event) => {
     const file = event.target.files?.[0];
+    event.target.value = "";
 
     if (!file) {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      setForm((current) => ({
-        ...current,
-        avatarSrc: String(reader.result ?? ""),
-      }));
-      setSaveMessage("");
-    };
-    reader.readAsDataURL(file);
-    event.target.value = "";
+    setErrorMessage("");
+
+    try {
+      await uploadStoreAvatar?.(file);
+      setSaveMessage("تم تحديث الصورة الشخصية.");
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error));
+    }
   };
 
   return (
@@ -312,6 +294,12 @@ export default function Profile() {
       </div>
 
       <div className="mx-auto w-full max-w-[1180px] space-y-4 px-4 sm:px-6">
+        {errorMessage ? (
+          <div className="rounded-lg border border-[#F5C2C2] bg-[#FEF2F2] px-4 py-3 text-[11px] font-semibold text-[#B42318]">
+            {errorMessage}
+          </div>
+        ) : null}
+
         {saveMessage ? (
           <div className="flex items-center gap-2 rounded-lg border border-[#CDEDD9] bg-[#F0FBF4] px-4 py-3 text-[11px] font-semibold text-[#16834B]">
             <FiCheckCircle size={16} aria-hidden="true" />
@@ -361,10 +349,11 @@ export default function Profile() {
             />
 
             <ProfileField
-              label="نوع الحساب"
-              name="accountType"
-              value={form.accountType}
+              label="حالة الحساب"
+              name="accountStatus"
+              value={form.accountStatus}
               onChange={handleChange}
+              readOnly
             />
           </div>
         </article>
@@ -403,10 +392,9 @@ export default function Profile() {
                 type="email"
                 value={form.email}
                 onChange={handleChange}
-                required
                 icon={FiMail}
-                error={errors.email}
                 dir="ltr"
+                readOnly
               />
             </div>
           </div>
@@ -424,8 +412,7 @@ export default function Profile() {
               name="storeName"
               value={form.storeName}
               onChange={handleChange}
-              required
-              error={errors.storeName}
+              readOnly
             />
 
             <ProfileField
@@ -433,8 +420,7 @@ export default function Profile() {
               name="businessType"
               value={form.businessType}
               onChange={handleChange}
-              required
-              error={errors.businessType}
+              readOnly
             />
 
             <div className="md:col-span-2">
@@ -566,9 +552,16 @@ export default function Profile() {
               <p className="mt-3 text-[11px] font-semibold text-[#344054]">
                 {selectedDocument.fileName}
               </p>
-              <p className="mt-1 text-[10px] text-[#8A9099]">
-                معاينة محلية للمستند فقط، بدون اتصال بالخادم.
-              </p>
+              {selectedDocument.url ? (
+                <a
+                  href={selectedDocument.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 inline-block text-[11px] font-semibold text-[#1D73C9] hover:underline"
+                >
+                  فتح المستند
+                </a>
+              ) : null}
             </div>
           </div>
         </div>

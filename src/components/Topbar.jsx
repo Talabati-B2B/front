@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { FiBell, FiSearch, FiUser } from "react-icons/fi";
 import { FaGlobe, FaRegMoon } from "react-icons/fa";
 import defaultAvatar from "../assets/images/supplierProfile.svg";
-import { readSupplierProfileMock } from "../services/supplier/supplierProfile.mock";
+import { useAuth } from "../context/AuthContext";
 import {
   readSupplierTopbarNotificationsMock,
   saveSupplierTopbarNotificationsMock,
@@ -34,7 +34,8 @@ export default function Topbar({
   profileHasChanges = false,
 }) {
   const navigate = useNavigate();
-  const savedProfile = readSupplierProfileMock();
+  const { user } = useAuth();
+  const ownerName = [user?.first_name, user?.last_name].filter(Boolean).join(" ");
 
   const [internalSearchValue, setInternalSearchValue] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -48,11 +49,11 @@ export default function Topbar({
 
   const resolvedSupplierName =
     supplierName ||
-    savedProfile.companyName ||
-    savedProfile.ownerName ||
+    user?.supplier?.company_name ||
+    ownerName ||
     "المورد";
   const resolvedSupplierRole = supplierRole || "المورد";
-  const resolvedAvatar = avatarSrc ?? savedProfile.avatarSrc ?? defaultAvatar;
+  const resolvedAvatar = avatarSrc || user?.avatar_url || defaultAvatar;
 
   const isSearchControlled = searchValue !== undefined;
   const resolvedSearchValue = isSearchControlled

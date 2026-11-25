@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   FiUser,
   FiMail,
@@ -11,19 +11,69 @@ import {
   FiCheckCircle,
 } from "react-icons/fi";
 
-import { adminProfile } from "../../services/admin/adminProfile.mock";
+import {
+  fetchAccountProfile,
+  saveAccountProfile,
+} from "../../services/profileService/accountProfile";
+import { useAuth } from "../../context/AuthContext";
+import { getApiErrorMessage } from "../../utils/apiError";
+
+const ADMIN_PERMISSIONS = [
+  { id: 1, title: "مراجعة واعتماد الحسابات" },
+  { id: 2, title: "إدارة المنتجات" },
+  { id: 3, title: "إدارة التصنيفات وأنواع المتاجر" },
+  { id: 4, title: "إدارة وحدات القياس" },
+];
+
+const dateFormatter = new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
+  day: "2-digit",
+  month: "long",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+function formatDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : dateFormatter.format(date);
+}
+
+function toForm(profile) {
+  return {
+    firstName: profile?.firstName ?? "",
+    lastName: profile?.lastName ?? "",
+    email: profile?.email ?? "",
+    mobile: profile?.mobile ?? "",
+  };
+}
 
 export default function AdminProfile() {
-  const [profile, setProfile] = useState(adminProfile);
+  const { refreshUser } = useAuth();
+  const [profile, setProfile] = useState(null);
   const [editMode, setEditMode] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+  const [formData, setFormData] = useState(toForm(null));
 
-  const [formData, setFormData] = useState({
-    name: profile.name,
-    username: profile.username,
-    email: profile.email,
-    phone: profile.phone,
-  });
+  // بيانات الأدمن الحقيقية من الحساب المسجّل
+  useEffect(() => {
+    let active = true;
+
+    fetchAccountProfile()
+      .then((data) => {
+        if (!active) return;
+        setProfile(data);
+        setFormData(toForm(data));
+      })
+      .catch((err) => {
+        if (active) setError(getApiErrorMessage(err));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleChange = (field, value) => {
     setFormData((prev) => ({
@@ -32,30 +82,43 @@ export default function AdminProfile() {
     }));
   };
 
-  const handleSave = () => {
-    setProfile((prev) => ({
-      ...prev,
-      ...formData,
-    }));
+  const handleSave = async () => {
+    setError("");
 
-    setEditMode(false);
-    setSaved(true);
+    try {
+      const next = await saveAccountProfile({
+        ...profile,
+        ...formData,
+      });
 
-    setTimeout(() => {
-      setSaved(false);
-    }, 2500);
+      setProfile(next);
+      setFormData(toForm(next));
+      setEditMode(false);
+      setSaved(true);
+      refreshUser().catch(() => {});
+
+      setTimeout(() => {
+        setSaved(false);
+      }, 2500);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    }
   };
 
   const handleCancel = () => {
-    setFormData({
-      name: profile.name,
-      username: profile.username,
-      email: profile.email,
-      phone: profile.phone,
-    });
-
+    setFormData(toForm(profile));
     setEditMode(false);
   };
+
+  if (!profile) {
+    return (
+      <section dir="rtl" className="min-h-full bg-[#F7F8FA] px-5 py-6">
+        <div className="mx-auto max-w-[1200px] rounded-2xl border border-[#E5E7EB] bg-white p-6 text-sm text-gray-500">
+          {error || "جاري تحميل بيانات الحساب..."}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section dir="rtl" className="min-h-full bg-[#F7F8FA] px-5 py-6">
@@ -70,10 +133,10 @@ export default function AdminProfile() {
 
               <div>
                 <h1 className="text-[22px] font-bold text-[#062454]">
-                  {profile.name}
+                  {profile.ownerName || profile.email}
                 </h1>
 
-                <p className="mt-1 text-sm text-[#7A818D]">{profile.role}</p>
+                <p className="mt-1 text-sm text-[#7A818D]">{profile.roleLabel}</p>
 
                 <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">
                   <FiCheckCircle size={14} />
@@ -112,6 +175,12 @@ export default function AdminProfile() {
           </div>
         </div>
 
+        {error && (
+          <div className="rounded-lg bg-red-50 p-3 text-center text-sm font-semibold text-red-700">
+            {error}
+          </div>
+        )}
+
         {saved && (
           <div className="rounded-lg bg-green-100 p-3 text-center text-sm font-semibold text-green-700">
             تم حفظ البيانات بنجاح
@@ -126,35 +195,35 @@ export default function AdminProfile() {
 
           <div className="grid gap-4 md:grid-cols-2">
             <Input
-              label="الاسم"
+              label="الاسم الأول"
               icon={<FiUser />}
-              value={formData.name}
+              value={formData.firstName}
               disabled={!editMode}
-              onChange={(v) => handleChange("name", v)}
+              onChange={(v) => handleChange("firstName", v)}
             />
 
             <Input
-              label="اسم المستخدم"
+              label="اسم العائلة"
               icon={<FiUser />}
-              value={formData.username}
+              value={formData.lastName}
               disabled={!editMode}
-              onChange={(v) => handleChange("username", v)}
+              onChange={(v) => handleChange("lastName", v)}
             />
 
             <Input
               label="البريد الإلكتروني"
               icon={<FiMail />}
               value={formData.email}
-              disabled={!editMode}
-              onChange={(v) => handleChange("email", v)}
+              disabled
+              onChange={() => {}}
             />
 
             <Input
-              label="رقم الهاتف"
+              label="رقم الجوال"
               icon={<FiPhone />}
-              value={formData.phone}
+              value={formData.mobile}
               disabled={!editMode}
-              onChange={(v) => handleChange("phone", v)}
+              onChange={(v) => handleChange("mobile", v)}
             />
           </div>
         </div>
@@ -167,7 +236,7 @@ export default function AdminProfile() {
           </h2>
 
           <div className="grid gap-3 md:grid-cols-2">
-            {profile.permissions.map((item) => (
+            {ADMIN_PERMISSIONS.map((item) => (
               <div
                 key={item.id}
                 className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFBFC] p-4"
@@ -188,10 +257,10 @@ export default function AdminProfile() {
         <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6">
           <h2 className="flex items-center gap-2 text-lg font-bold text-[#062454]">
             <FiCalendar />
-            آخر نشاط
+            تاريخ إنشاء الحساب
           </h2>
 
-          <p className="mt-3 text-sm text-gray-600">{profile.lastLogin}</p>
+          <p className="mt-3 text-sm text-gray-600">{formatDate(profile.createdAt)}</p>
         </div>
       </div>
     </section>

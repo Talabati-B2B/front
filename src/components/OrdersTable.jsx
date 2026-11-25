@@ -126,22 +126,11 @@ function PageButton({
 export default function OrdersTable() {
   const { user } = useAuth();
 
-  const userEmail = String(user?.email ?? "")
-    .trim()
-    .toLowerCase();
 
   const userId = user?.id ?? null;
   const userSupplierId = user?.supplierId ?? null;
 
-  /*
-   * الحساب التجريبي للمورد مربوط بـ supplierId = 2.
-   * بقية الموردين نستخدم supplierId إن وجد،
-   * وإلا user.id.
-   */
-  const supplierId =
-    userEmail === "supplier@test.com"
-      ? 2
-      : userSupplierId ?? userId ?? null;
+  const supplierId = userSupplierId ?? userId ?? null;
 
   const [localOrders, setLocalOrders] = useState(() => {
     if (supplierId == null) {

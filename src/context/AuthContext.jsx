@@ -3,7 +3,6 @@ import {
   useCallback,
   useContext,
   useState,
-  useEffect,
 } from "react";
 
 import { getMe, logout as logoutRequest } from "../services/authService";
@@ -11,29 +10,30 @@ import { normalizeUser } from "../utils/authNormalize";
 
 const AuthContext = createContext();
 
+function readStoredSession() {
+  const savedToken = localStorage.getItem("token");
+  const savedUser = localStorage.getItem("user");
+
+  if (!savedToken || !savedUser) {
+    return { user: null, token: null };
+  }
+
+  try {
+    return { user: JSON.parse(savedUser), token: savedToken };
+  } catch {
+    // بيانات تالفة بالتخزين المحلي — نتعامل معها كجلسة غير مسجلة
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    return { user: null, token: null };
+  }
+}
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [token, setToken] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  // عند فتح التطبيق تحقق إذا كان المستخدم مسجل دخول
-  useEffect(() => {
-    const savedToken = localStorage.getItem("token");
-    const savedUser = localStorage.getItem("user");
-
-    if (savedToken && savedUser) {
-      try {
-        setUser(JSON.parse(savedUser));
-        setToken(savedToken);
-      } catch {
-        // بيانات تالفة بالتخزين المحلي — نتعامل معها كجلسة غير مسجلة
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-      }
-    }
-
-    setLoading(false);
-  }, []);
+  // الجلسة تُقرأ من التخزين المحلي مرة واحدة عند الإقلاع (بدون وميض أو setState داخل effect)
+  const [session] = useState(readStoredSession);
+  const [user, setUser] = useState(session.user);
+  const [token, setToken] = useState(session.token);
+  const loading = false;
 
   // Login
   const loginUser = (userData, userToken) => {

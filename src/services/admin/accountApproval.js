@@ -38,6 +38,10 @@ function normalizeAccount(user, status) {
     email: user?.email ?? "",
     phone: user?.mobile || user?.phone || "",
     location: profile?.company_location || profile?.store_location || "",
+    // نوع المتجر للمتاجر، وتصنيفات البضاعة للموردين
+    businessType: isSupplier
+      ? (profile?.categories ?? []).map((category) => category.name).join("، ")
+      : profile?.store_type?.name ?? "",
     submittedAt: user?.created_at ?? null,
     status,
     documentUrl: profile?.commercial_register_url ?? null,

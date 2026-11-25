@@ -20,7 +20,11 @@ import {
   subscribeOrders,
 } from "../../services/order/order";
 
-import { storeProfile as defaultStoreProfile } from "../../services/store/storeProfile.mock";
+import {
+  fetchAccountProfile,
+  saveAccountProfile,
+  uploadAccountAvatar,
+} from "../../services/profileService/accountProfile";
 
 import { storeNotifications as defaultNotifications } from "../../services/store/storeNotifications.mock";
 
@@ -63,7 +67,7 @@ export default function StoreLayout() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
 
   /*
    * --------------------------------------------------
@@ -71,19 +75,12 @@ export default function StoreLayout() {
    * --------------------------------------------------
    */
 
-  const userEmail = String(user?.email ?? "")
-    .trim()
-    .toLowerCase();
 
   const userId = user?.id ?? null;
 
-  const userStoreId = user?.storeId ?? null;
+  const userStoreId = user?.store?.id ?? user?.storeId ?? null;
 
-  /*
-   * الحساب التجريبي للمتجر مربوط بـ Store ID = 1
-   */
-  const storeId =
-    userEmail === "store@test.com" ? 1 : (userStoreId ?? userId ?? null);
+  const storeId = userStoreId ?? userId ?? null;
 
   /*
    * --------------------------------------------------
@@ -99,9 +96,34 @@ export default function StoreLayout() {
     readStoredValue(STORAGE_KEYS.cart, []),
   );
 
-  const [storeProfile, setStoreProfile] = useState(() =>
-    readStoredValue(STORAGE_KEYS.profile, defaultStoreProfile),
-  );
+  // بيانات المتجر الحقيقية كما سجّلها صاحبه (تُقرأ من /api/user/profile)
+  const [storeProfile, setStoreProfile] = useState(() => ({
+    firstName: user?.first_name ?? "",
+    lastName: user?.last_name ?? "",
+    ownerName: [user?.first_name, user?.last_name].filter(Boolean).join(" "),
+    email: user?.email ?? "",
+    storeName: user?.store?.store_name ?? "",
+    avatarSrc: user?.avatar_url ?? "",
+    officialDocuments: [],
+  }));
+  const [profileLoaded, setProfileLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    fetchAccountProfile()
+      .then((profile) => {
+        if (active) setStoreProfile(profile);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setProfileLoaded(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [notifications, setNotifications] = useState(() =>
     readStoredValue(STORAGE_KEYS.notifications, defaultNotifications),
@@ -195,10 +217,6 @@ export default function StoreLayout() {
   useEffect(() => {
     writeStoredValue(STORAGE_KEYS.cart, cartItems);
   }, [cartItems]);
-
-  useEffect(() => {
-    writeStoredValue(STORAGE_KEYS.profile, storeProfile);
-  }, [storeProfile]);
 
   useEffect(() => {
     writeStoredValue(STORAGE_KEYS.notifications, notifications);
@@ -465,11 +483,18 @@ export default function StoreLayout() {
    * --------------------------------------------------
    */
 
-  const saveStoreProfile = (nextProfile) => {
-    setStoreProfile((current) => ({
-      ...current,
-      ...nextProfile,
-    }));
+  const saveStoreProfile = async (nextProfile) => {
+    const saved = await saveAccountProfile({ ...storeProfile, ...nextProfile });
+    setStoreProfile(saved);
+    refreshUser().catch(() => {});
+    return saved;
+  };
+
+  const uploadStoreAvatar = async (file) => {
+    const saved = await uploadAccountAvatar(file);
+    setStoreProfile((current) => ({ ...current, avatarSrc: saved.avatarSrc }));
+    refreshUser().catch(() => {});
+    return saved;
   };
 
   /*
@@ -658,11 +683,9 @@ export default function StoreLayout() {
           searchResults={globalSearchResults}
           onSearchResultSelect={handleGlobalSearchSelect}
           storeName={
-            storeProfile.ownerName ??
-            defaultStoreProfile.ownerName ??
-            storeProfile.storeName
+            storeProfile.ownerName || storeProfile.storeName
           }
-          storeRole={storeProfile.accountType ?? "متجر"}
+          storeRole={storeProfile.businessType || "متجر"}
           avatarSrc={storeProfile.avatarSrc}
           notifications={notifications}
           onMarkAllNotificationsRead={markAllNotificationsRead}
@@ -698,7 +721,9 @@ export default function StoreLayout() {
               previousOrders,
 
               storeProfile,
+              profileLoaded,
               saveStoreProfile,
+              uploadStoreAvatar,
 
               registerProfileActions,
             }}

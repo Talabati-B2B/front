@@ -46,12 +46,20 @@ const supplierNavigation = [
 
 export default function DashboardSidebar({
 
-  supplierName = "المورد",
+  supplierName: supplierNameProp,
   supplierRole = "مورد",
-  avatarSrc,
+  avatarSrc: avatarSrcProp,
 }) {
   const [profileOpen, setProfileOpen] = useState(false);
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
+
+  // الاسم والصورة من بيانات الحساب الحقيقية ما لم تمرّرها الصفحة صراحة
+  const supplierName =
+    supplierNameProp ||
+    user?.supplier?.company_name ||
+    [user?.first_name, user?.last_name].filter(Boolean).join(" ") ||
+    "المورد";
+  const avatarSrc = avatarSrcProp || user?.avatar_url || "";
   const navigate = useNavigate();
 
   const handleLogout = () => {

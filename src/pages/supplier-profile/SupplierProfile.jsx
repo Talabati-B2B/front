@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FiCamera,
   FiCheckCircle,
@@ -13,11 +13,33 @@ import {
 import Sidebar from "../../components/Sidebar";
 import Topbar from "../../components/Topbar";
 import {
-  readSupplierProfileMock,
-  saveSupplierProfileMock,
-} from "../../services/supplier/supplierProfile.mock";
+  fetchAccountProfile,
+  saveAccountProfile,
+  uploadAccountAvatar,
+} from "../../services/profileService/accountProfile";
+import { useAuth } from "../../context/AuthContext";
+import { getApiErrorMessage } from "../../utils/apiError";
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMPTY_PROFILE = {
+  firstName: "",
+  lastName: "",
+  ownerName: "",
+  email: "",
+  mobile: "",
+  whatsapp: "",
+  jobTitle: "",
+  country: "دولة فلسطين",
+  accountStatus: "",
+  status: "",
+  avatarSrc: "",
+  companyName: "",
+  businessType: "",
+  companyLocation: "",
+  officialDocuments: [],
+  bio: "",
+  services: "",
+};
+
 const PHONE_PATTERN = /^\+?[0-9\s()-]{7,20}$/;
 
 function Field({
@@ -123,11 +145,35 @@ function DocumentCard({ document, onView }) {
 }
 
 export default function SupplierProfile() {
-  const initialProfile = useMemo(() => readSupplierProfileMock(), []);
-  const [savedProfile, setSavedProfile] = useState(initialProfile);
-  const [form, setForm] = useState(initialProfile);
+  const { refreshUser } = useAuth();
+  const [savedProfile, setSavedProfile] = useState(EMPTY_PROFILE);
+  const [form, setForm] = useState(EMPTY_PROFILE);
   const [errors, setErrors] = useState({});
   const [saveMessage, setSaveMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  // بيانات الحساب الحقيقية كما سجّلها المورد (بدل البيانات الوهمية)
+  useEffect(() => {
+    let active = true;
+
+    fetchAccountProfile()
+      .then((profile) => {
+        if (!active) return;
+        setSavedProfile(profile);
+        setForm(profile);
+      })
+      .catch((error) => {
+        if (active) setErrorMessage(getApiErrorMessage(error));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
   const [selectedDocument, setSelectedDocument] = useState(null);
   const avatarInputRef = useRef(null);
 
@@ -152,12 +198,6 @@ export default function SupplierProfile() {
     if (!form.firstName?.trim()) nextErrors.firstName = "الاسم الأول مطلوب.";
     if (!form.lastName?.trim()) nextErrors.lastName = "اسم العائلة مطلوب.";
 
-    if (!form.email?.trim()) {
-      nextErrors.email = "البريد الإلكتروني مطلوب.";
-    } else if (!EMAIL_PATTERN.test(form.email.trim())) {
-      nextErrors.email = "يرجى إدخال بريد إلكتروني صحيح.";
-    }
-
     if (!form.mobile?.trim()) {
       nextErrors.mobile = "رقم الهاتف مطلوب.";
     } else if (!PHONE_PATTERN.test(form.mobile.trim())) {
@@ -168,43 +208,30 @@ export default function SupplierProfile() {
       nextErrors.whatsapp = "يرجى إدخال رقم واتساب صحيح.";
     }
 
-    if (!form.companyName?.trim()) nextErrors.companyName = "اسم الشركة مطلوب.";
-    if (!form.businessType?.trim()) nextErrors.businessType = "نوع النشاط التجاري مطلوب.";
     if (!form.companyLocation?.trim()) nextErrors.companyLocation = "موقع الشركة مطلوب.";
 
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!validate()) {
       setSaveMessage("");
       return;
     }
 
-    const firstName = form.firstName.trim();
-    const lastName = form.lastName.trim();
+    setErrorMessage("");
 
-    const nextProfile = {
-      ...form,
-      firstName,
-      lastName,
-      ownerName: `${firstName} ${lastName}`.trim(),
-      email: form.email.trim(),
-      mobile: form.mobile.trim(),
-      whatsapp: form.whatsapp?.trim() ?? "",
-      jobTitle: form.jobTitle?.trim() ?? "",
-      companyName: form.companyName.trim(),
-      businessType: form.businessType.trim(),
-      companyLocation: form.companyLocation.trim(),
-      bio: form.bio?.trim() ?? "",
-      services: form.services?.trim() ?? "",
-    };
-
-    saveSupplierProfileMock(nextProfile);
-    setSavedProfile(nextProfile);
-    setForm(nextProfile);
-    setSaveMessage("تم حفظ التعديلات محلياً بنجاح.");
+    try {
+      const nextProfile = await saveAccountProfile(form);
+      setSavedProfile(nextProfile);
+      setForm(nextProfile);
+      setSaveMessage("تم حفظ التعديلات بنجاح.");
+      refreshUser().catch(() => {});
+    } catch (error) {
+      setSaveMessage("");
+      setErrorMessage(getApiErrorMessage(error));
+    }
   };
 
   const handleCancel = () => {
@@ -213,26 +240,26 @@ export default function SupplierProfile() {
     setSaveMessage("");
   };
 
-  const handleAvatarUpload = (event) => {
+  const handleAvatarUpload = async (event) => {
     const file = event.target.files?.[0];
+    event.target.value = "";
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      setSaveMessage("يرجى اختيار ملف صورة صالح.");
-      event.target.value = "";
+      setErrorMessage("يرجى اختيار ملف صورة صالح.");
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      setForm((current) => ({
-        ...current,
-        avatarSrc: String(reader.result ?? ""),
-      }));
-      setSaveMessage("");
-    };
-    reader.readAsDataURL(file);
-    event.target.value = "";
+    setErrorMessage("");
+
+    try {
+      const nextProfile = await uploadAccountAvatar(file);
+      setSavedProfile((current) => ({ ...current, avatarSrc: nextProfile.avatarSrc }));
+      setForm((current) => ({ ...current, avatarSrc: nextProfile.avatarSrc }));
+      setSaveMessage("تم تحديث الصورة الشخصية.");
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error));
+    }
   };
 
   return (
@@ -317,6 +344,18 @@ export default function SupplierProfile() {
             </div>
 
             <div className="mx-auto w-full max-w-[1180px] space-y-4 px-4 sm:px-6">
+              {loading ? (
+                <div className="rounded-lg border border-[#E1E5EA] bg-white px-4 py-3 text-[11px] text-[#667085]">
+                  جاري تحميل بيانات الحساب...
+                </div>
+              ) : null}
+
+              {errorMessage ? (
+                <div className="rounded-lg border border-[#F5C2C2] bg-[#FEF2F2] px-4 py-3 text-[11px] font-semibold text-[#B42318]">
+                  {errorMessage}
+                </div>
+              ) : null}
+
               {saveMessage ? (
                 <div className="flex items-center gap-2 rounded-lg border border-[#CDEDD9] bg-[#F0FBF4] px-4 py-3 text-[11px] font-semibold text-[#16834B]">
                   <FiCheckCircle size={16} aria-hidden="true" />
@@ -410,10 +449,9 @@ export default function SupplierProfile() {
                       type="email"
                       value={form.email}
                       onChange={handleChange}
-                      required
                       icon={FiMail}
-                      error={errors.email}
                       dir="ltr"
+                      readOnly
                     />
                   </div>
                 </div>
@@ -431,15 +469,14 @@ export default function SupplierProfile() {
                     name="companyName"
                     value={form.companyName}
                     onChange={handleChange}
-                    required
-                    error={errors.companyName}
+                    readOnly
                   />
-                  <SelectField
+                  <Field
                     label="نوع النشاط التجاري"
                     name="businessType"
                     value={form.businessType}
                     onChange={handleChange}
-                    options={["تجارة عامة", "مواد غذائية", "منظفات", "مشروبات", "تغليف"]}
+                    readOnly
                   />
 
                   <div className="md:col-span-2">
@@ -462,12 +499,17 @@ export default function SupplierProfile() {
                   <h3 className="text-[15px] font-bold text-[#193A67]">
                     المستندات الرسمية
                   </h3>
-                  <span className="rounded-full bg-[#DDF8E8] px-2.5 py-1 text-[9px] font-bold text-[#16834B]">
-                    تم التحقق
-                  </span>
+                  {savedProfile.rawStatus === "approved" ? (
+                    <span className="rounded-full bg-[#DDF8E8] px-2.5 py-1 text-[9px] font-bold text-[#16834B]">
+                      تم التحقق
+                    </span>
+                  ) : null}
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {form.officialDocuments.length === 0 && !loading ? (
+                    <p className="text-[11px] text-[#8A9099]">لا توجد مستندات مرفوعة.</p>
+                  ) : null}
                   {form.officialDocuments.map((document, index) => (
                     <div key={document.id} className={index === 2 ? "md:col-span-2" : ""}>
                       <DocumentCard document={document} onView={setSelectedDocument} />
@@ -570,9 +612,16 @@ export default function SupplierProfile() {
                     <p className="mt-3 text-[11px] font-semibold text-[#344054]">
                       {selectedDocument.fileName}
                     </p>
-                    <p className="mt-1 text-[10px] text-[#8A9099]">
-                      معاينة محلية للمستند فقط، بدون اتصال بالخادم.
-                    </p>
+                    {selectedDocument.url ? (
+                      <a
+                        href={selectedDocument.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-3 inline-block text-[11px] font-semibold text-[#1D73C9] hover:underline"
+                      >
+                        فتح المستند
+                      </a>
+                    ) : null}
                   </div>
                 </div>
               </div>

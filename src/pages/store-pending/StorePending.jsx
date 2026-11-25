@@ -32,7 +32,6 @@ import {
   toViewModel,
 } from "../../services/profileService/profile";
 
-import { resubmitApprovalAccountByEmail } from "../../services/accountApproval.mock";
 
 const MAX_NOTES_LENGTH = 500;
 const PHONE_PATTERN = /^\+?[0-9\s()-]{7,20}$/;
@@ -667,11 +666,8 @@ export default function StorePending() {
   }
 
   const handleResubmit = () => {
-    // نموذج تعديل البيانات لم يُبنَ بعد؛ مسار التحديث على السيرفر يشترط رفع
-    // المستندات. إلى حين ذلك نكتفي بإعادة قراءة الحالة من السيرفر.
-    resubmitApprovalAccountByEmail(
-      profile.email,
-    );
+    // نموذج إعادة الإرسال (PUT /api/user/profile/update) لم يُبنَ بعد؛ نعيد
+    // قراءة حالة الحساب من السيرفر فقط.
 
     refreshUser().catch(() => {});
   };

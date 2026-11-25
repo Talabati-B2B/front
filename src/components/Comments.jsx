@@ -1,4 +1,3 @@
-import { useState } from "react";
 import testimonial1 from "../assets/images/testimonials1.svg";
 import testimonial2 from "../assets/images/testimonials2.svg";
 import testimonial3 from "../assets/images/testimonials3.svg";
