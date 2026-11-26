@@ -1,7 +1,9 @@
 import { MoreVertical, Store } from "lucide-react";
-import { topStores } from "../services/order/order";
+import { buildTopStores } from "../services/order/order";
+import { useOrders } from "../hooks/useOrders";
 
 export default function TopStores() {
+  const topStores = buildTopStores(useOrders());
   return (
     <section className="rounded-xl border border-[#F3F4F5] bg-white p-6 shadow-sm">
       <div className="mb-5 flex items-center justify-between">

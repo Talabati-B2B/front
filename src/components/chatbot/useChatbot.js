@@ -43,10 +43,13 @@ export function useChatbot() {
   const abortRef = useRef(null);
 
   // تغيّر الدور (دخول أو خروج) يعني محادثة جديدة بسياق مختلف.
-  useEffect(() => {
+  const [chatAudience, setChatAudience] = useState(audience);
+
+  if (chatAudience !== audience) {
+    setChatAudience(audience);
     setMessages([createMessage("bot", WELCOME_MESSAGES[audience])]);
     setError("");
-  }, [audience]);
+  }
 
   // إلغاء أي طلب معلّق عند إزالة المكوّن.
   useEffect(() => {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AlertCircle, Check, X } from "lucide-react";
-import { recentActivities } from "../services/order/order";
+import { buildRecentActivities } from "../services/order/order";
+import { useOrders } from "../hooks/useOrders";
 
 const ACTIVITY_STYLES = {
   accepted: {
@@ -18,6 +19,7 @@ const ACTIVITY_STYLES = {
 };
 
 export default function RecentActivities() {
+  const recentActivities = buildRecentActivities(useOrders());
   const [showAll, setShowAll] = useState(false);
 
   const visibleActivities = showAll

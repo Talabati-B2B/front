@@ -4,9 +4,8 @@ import { FiBell, FiSearch, FiUser } from "react-icons/fi";
 import { FaGlobe, FaRegMoon } from "react-icons/fa";
 import defaultAvatar from "../assets/images/supplierProfile.svg";
 import { useAuth } from "../context/AuthContext";
+import { useNotifications } from "../hooks/useNotifications";
 import {
-  readSupplierTopbarNotificationsMock,
-  saveSupplierTopbarNotificationsMock,
   supplierTopbarSearchItems,
 } from "../services/supplier/supplierTopbar.mock";
 
@@ -40,9 +39,11 @@ export default function Topbar({
   const [internalSearchValue, setInternalSearchValue] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [internalNotifications, setInternalNotifications] = useState(() =>
-    readSupplierTopbarNotificationsMock(),
-  );
+  // تنبيهات المورد الحقيقية (طلبات جديدة، قرارات الحساب)
+  const {
+    notifications: internalNotifications,
+    markRead,
+  } = useNotifications();
 
   const searchRef = useRef(null);
   const notificationRef = useRef(null);
@@ -158,12 +159,6 @@ export default function Topbar({
     navigate("/profile");
   };
 
-  const persistNotifications = (nextNotifications) => {
-    if (!Array.isArray(notificationsProp)) {
-      setInternalNotifications(nextNotifications);
-      saveSupplierTopbarNotificationsMock(nextNotifications);
-    }
-  };
 
   const handleBellClick = () => {
     setNotificationsOpen((open) => !open);
@@ -172,16 +167,19 @@ export default function Topbar({
   };
 
   const handleNotificationItemClick = (notification) => {
-    const nextNotifications = resolvedNotifications.map((item) =>
-      item.id === notification.id ? { ...item, read: true } : item,
-    );
+    if (!Array.isArray(notificationsProp) && !notification.read) {
+      markRead(notification.id);
+    }
 
-    persistNotifications(nextNotifications);
     onNotificationSelect?.(notification);
     setNotificationsOpen(false);
 
-    if (notification.route) {
-      navigate(notification.route);
+    const route =
+      notification.route ??
+      (notification.type === "order_placed" ? "/orders" : null);
+
+    if (route) {
+      navigate(route);
     }
   };
 

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext";
 import {
   FiCheck,
   FiChevronDown,
@@ -12,26 +11,21 @@ import {
 import Sidebar from "../../components/Sidebar";
 import Topbar from "../../components/Topbar";
 import illustration from "../../assets/images/add-product-illustration.png";
-import { createStoreProduct } from "../../services/store/storeProducts.mock";
+import {
+  createStoreProduct,
+  fetchProductCategories,
+  fetchProductUnits,
+} from "../../services/store/products";
+import { getApiErrorMessage } from "../../utils/apiError";
 
 const INITIAL_FORM = {
   name: "",
   description: "",
   category: "",
-  sku: "",
+  unitId: "",
   unitPrice: "",
-  suggestedPrice: "",
   quantity: "",
-  minimumStock: "",
 };
-
-const CATEGORIES = [
-  "مواد غذائية",
-  "مشروبات",
-  "تنظيف",
-  "تغليف",
-  "مستلزمات",
-];
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png"];
@@ -44,7 +38,6 @@ function FieldError({ message }) {
 
 export default function AddProduct() {
   const navigate = useNavigate();
-  const { user } = useAuth();
   const fileInputRef = useRef(null);
 
   const [form, setForm] = useState(INITIAL_FORM);
@@ -55,6 +48,26 @@ export default function AddProduct() {
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [submittedProduct, setSubmittedProduct] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [units, setUnits] = useState([]);
+  const [submitError, setSubmitError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  // فئات ووحدات حقيقية من السيرفر
+  useEffect(() => {
+    let active = true;
+
+    fetchProductCategories()
+      .then((rows) => active && setCategories(rows))
+      .catch(() => {});
+    fetchProductUnits()
+      .then((rows) => active && setUnits(rows))
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -113,22 +126,14 @@ export default function AddProduct() {
     if (!form.name.trim()) nextErrors.name = "اسم المنتج مطلوب";
     if (!form.description.trim()) nextErrors.description = "وصف المنتج مطلوب";
     if (!form.category) nextErrors.category = "فئة المنتج مطلوبة";
-    if (!form.sku.trim()) nextErrors.sku = "رمز المنتج (SKU) مطلوب";
+    if (!form.unitId) nextErrors.unitId = "اختر وحدة القياس";
 
     if (form.unitPrice === "" || Number(form.unitPrice) <= 0) {
       nextErrors.unitPrice = "أدخل سعر وحدة أكبر من صفر";
     }
 
-    if (form.suggestedPrice === "" || Number(form.suggestedPrice) <= 0) {
-      nextErrors.suggestedPrice = "أدخل سعر بيع مقترح أكبر من صفر";
-    }
-
     if (form.quantity === "" || Number(form.quantity) < 0) {
       nextErrors.quantity = "أدخل كمية صحيحة";
-    }
-
-    if (form.minimumStock === "" || Number(form.minimumStock) < 0) {
-      nextErrors.minimumStock = "أدخل حدًا أدنى صحيحًا";
     }
 
     const imageError = validateImage(imageFile);
@@ -146,34 +151,30 @@ export default function AddProduct() {
     setShowConfirmation(true);
   };
 
-  const handleConfirm = () => {
-    const supplierName =
-      user?.businessName ||
-      user?.storeName ||
-      [user?.firstName, user?.lastName].filter(Boolean).join(" ") ||
-      "مورد";
+  const handleConfirm = async () => {
+    setSubmitting(true);
+    setSubmitError("");
 
-    const product = createStoreProduct({
-      name: form.name.trim(),
-      description: form.description.trim(),
-      category: form.category,
-      sku: form.sku.trim(),
-      price: Number(form.unitPrice),
-      suggestedPrice: Number(form.suggestedPrice),
-      quantity: Number(form.quantity),
-      availableQuantity: Number(form.quantity),
-      stockQuantity: Number(form.quantity),
-      minimumStock: Number(form.minimumStock),
-      stockUnit: "وحدة",
-      supplierId: user?.id,
-      supplierName,
-      supplier: supplierName,
-      imageName: imageFile?.name ?? "",
-    });
+    try {
+      const result = await createStoreProduct({
+        name: form.name.trim(),
+        description: form.description.trim(),
+        categoryId: form.category,
+        unitId: form.unitId,
+        price: Number(form.unitPrice),
+        quantity: Number(form.quantity),
+        imageFile,
+      });
 
-    setSubmittedProduct(product);
-    setShowConfirmation(false);
-    setShowSuccess(true);
+      setSubmittedProduct(result.product);
+      setShowConfirmation(false);
+      setShowSuccess(true);
+    } catch (error) {
+      setShowConfirmation(false);
+      setSubmitError(getApiErrorMessage(error));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleCancel = () => {
@@ -201,6 +202,11 @@ export default function AddProduct() {
             onSubmit={handleSubmit}
             className="mx-auto w-full max-w-[1500px] px-5 pb-12 pt-8 sm:px-6 lg:px-8"
           >
+            {submitError ? (
+              <div className="mb-5 rounded-[8px] border border-[#F5C2C2] bg-[#FEF2F2] px-4 py-3 text-[13px] font-semibold text-[#B42318]">
+                {submitError}
+              </div>
+            ) : null}
             <section
               dir="ltr"
               className="mb-6 grid min-h-[320px] grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_1.05fr]"
@@ -343,9 +349,9 @@ export default function AddProduct() {
                         }`}
                       >
                         <option value="">اختر فئة المنتج</option>
-                        {CATEGORIES.map((category) => (
-                          <option key={category} value={category}>
-                            {category}
+                        {categories.map((category) => (
+                          <option key={category.value} value={category.value}>
+                            {category.label}
                           </option>
                         ))}
                       </select>
@@ -360,18 +366,31 @@ export default function AddProduct() {
 
                   <div>
                     <label className="mb-2 block text-[14px] font-semibold text-[#22252A]">
-                      رمز المنتج (SKU)<span className="text-[#F47821]">*</span>
+                      وحدة القياس<span className="text-[#F47821]">*</span>
                     </label>
-                    <input
-                      type="text"
-                      value={form.sku}
-                      onChange={(event) => updateField("sku", event.target.value)}
-                      placeholder="اكتب رمز منتجك أو امسح رمز الباركود"
-                      className={`h-[58px] w-full rounded-[8px] border bg-white px-4 text-[14px] text-[#2F343B] outline-none placeholder:text-[#A4A8AE] focus:border-[#6F8FC5] ${
-                        errors.sku ? "border-[#D32F2F]" : "border-[#BFC4CA]"
-                      }`}
-                    />
-                    <FieldError message={errors.sku} />
+                    <div className="relative">
+                      <select
+                        value={form.unitId}
+                        onChange={(event) => updateField("unitId", event.target.value)}
+                        className={`h-[58px] w-full appearance-none rounded-[8px] border bg-white px-4 pl-11 text-[14px] outline-none focus:border-[#6F8FC5] ${
+                          form.unitId ? "text-[#2F343B]" : "text-[#A4A8AE]"
+                        } ${errors.unitId ? "border-[#D32F2F]" : "border-[#BFC4CA]"}`}
+                      >
+                        <option value="">اختر وحدة القياس</option>
+                        {units.map((unit) => (
+                          <option key={unit.value} value={unit.value}>
+                            {unit.label}
+                          </option>
+                        ))}
+                      </select>
+                      <FiChevronDown
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#7B8188]"
+                        size={18}
+                      />
+                    </div>
+                    <p className="mt-1 text-[11px] text-[#7B8188]">رمز المنتج (SKU) يُولَّد تلقائياً.</p>
+                    <FieldError message={errors.unitId} />
                   </div>
                 </div>
               </div>
@@ -431,59 +450,6 @@ export default function AddProduct() {
                   <FieldError message={errors.quantity} />
                 </div>
 
-                <div>
-                  <label className="mb-2 block text-[14px] font-semibold text-[#22252A]">
-                    سعر البيع المقترح<span className="text-[#F47821]">*</span>
-                  </label>
-                  <div className="flex" dir="rtl">
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={form.suggestedPrice}
-                      onChange={(event) =>
-                        updateField("suggestedPrice", event.target.value)
-                      }
-                      placeholder="0.0"
-                      className={`h-[58px] min-w-0 flex-1 rounded-r-[8px] border border-l-0 bg-white px-4 text-[14px] text-[#2F343B] outline-none placeholder:text-[#8F9399] focus:border-[#6F8FC5] ${
-                        errors.suggestedPrice
-                          ? "border-[#D32F2F]"
-                          : "border-[#BFC4CA]"
-                      }`}
-                    />
-                    <span className="flex h-[58px] w-[78px] items-center justify-center rounded-l-[8px] border border-[#BFC4CA] bg-white text-[13px] text-[#6E747B]">
-                      شيكل
-                    </span>
-                  </div>
-                  <FieldError message={errors.suggestedPrice} />
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-[14px] font-semibold text-[#22252A]">
-                    الحد الأدنى<span className="text-[#F47821]">*</span>
-                  </label>
-                  <div className="flex" dir="rtl">
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={form.minimumStock}
-                      onChange={(event) =>
-                        updateField("minimumStock", event.target.value)
-                      }
-                      placeholder="0"
-                      className={`h-[58px] min-w-0 flex-1 rounded-r-[8px] border border-l-0 bg-white px-4 text-[14px] text-[#2F343B] outline-none placeholder:text-[#8F9399] focus:border-[#6F8FC5] ${
-                        errors.minimumStock
-                          ? "border-[#D32F2F]"
-                          : "border-[#BFC4CA]"
-                      }`}
-                    />
-                    <span className="flex h-[58px] w-[78px] items-center justify-center rounded-l-[8px] border border-[#BFC4CA] bg-white text-[13px] text-[#6E747B]">
-                      قطعة
-                    </span>
-                  </div>
-                  <FieldError message={errors.minimumStock} />
-                </div>
               </div>
 
               <div className="mx-auto mt-8 flex min-h-[82px] max-w-[880px] items-center justify-center gap-4 rounded-[14px] bg-[#EDF4FF] px-5 py-4 text-center text-[14px] font-medium text-[#062454] sm:text-[15px]">
@@ -531,7 +497,8 @@ export default function AddProduct() {
               <button
                 type="button"
                 onClick={handleConfirm}
-                className="flex h-10 min-w-[94px] items-center justify-center gap-2 rounded-[6px] bg-[#2F67EB] px-4 text-[14px] font-semibold text-white"
+                disabled={submitting}
+                className="flex h-10 disabled:opacity-60 min-w-[94px] items-center justify-center gap-2 rounded-[6px] bg-[#2F67EB] px-4 text-[14px] font-semibold text-white"
               >
                 <FiCheck size={17} />
                 موافق

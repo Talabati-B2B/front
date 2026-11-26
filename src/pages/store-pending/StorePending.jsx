@@ -1,3 +1,4 @@
+import ResubmitAccountModal from "../../components/auth/ResubmitAccountModal";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { Navigate } from "react-router-dom";
@@ -594,6 +595,7 @@ function NotesCard() {
 
 export default function StorePending() {
   const { user, refreshUser } = useAuth();
+  const [resubmitOpen, setResubmitOpen] = useState(false);
 
   // الحالة من السيرفر (البوابة حدّثتها قبل عرض هذه الشاشة)
   const accountStatus = user?.status;
@@ -666,9 +668,11 @@ export default function StorePending() {
   }
 
   const handleResubmit = () => {
-    // نموذج إعادة الإرسال (PUT /api/user/profile/update) لم يُبنَ بعد؛ نعيد
-    // قراءة حالة الحساب من السيرفر فقط.
+    setResubmitOpen(true);
+  };
 
+  const handleResubmitted = () => {
+    setResubmitOpen(false);
     refreshUser().catch(() => {});
   };
 
@@ -699,6 +703,13 @@ export default function StorePending() {
       dir="rtl"
       className="fixed inset-0 flex overflow-hidden bg-[#F5F6F8]"
     >
+      {resubmitOpen ? (
+        <ResubmitAccountModal
+          role={"store"}
+          onClose={() => setResubmitOpen(false)}
+          onSubmitted={handleResubmitted}
+        />
+      ) : null}
       <PendingStatusBar />
       <PendingSidebar />
 

@@ -1,3 +1,4 @@
+import ResubmitAccountModal from '../../components/auth/ResubmitAccountModal'
 import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
@@ -19,6 +20,7 @@ import PendingStatusBar from '../../components/PendingStatusBar'
 
 function SupplierPendingDashboard() {
   const { user, refreshUser } = useAuth()
+  const [resubmitOpen, setResubmitOpen] = useState(false)
   const [profile, setProfile] = useState(null)
   const [profileError, setProfileError] = useState(null)
 
@@ -77,13 +79,23 @@ function SupplierPendingDashboard() {
   const displayProfile = profile
 
   const handleResubmit = () => {
-    // نموذج إعادة الإرسال (PUT /api/user/profile/update) لم يُبنَ بعد؛ نعيد
-    // قراءة حالة الحساب من السيرفر فقط.
+    setResubmitOpen(true)
+  }
+
+  const handleResubmitted = () => {
+    setResubmitOpen(false)
     refreshUser().catch(() => {})
   }
 
   return (
     <div className="min-h-screen flex bg-[#F5F6F8]" dir="rtl">
+      {resubmitOpen ? (
+        <ResubmitAccountModal
+          role={'supplier'}
+          onClose={() => setResubmitOpen(false)}
+          onSubmitted={handleResubmitted}
+        />
+      ) : null}
       <PendingStatusBar />
       <Sidebar />
 

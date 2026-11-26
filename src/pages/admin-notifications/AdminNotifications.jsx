@@ -6,114 +6,37 @@ import {
   FiClipboard,
   FiClock,
   FiFileText,
-  FiPackage,
   FiSettings,
   FiShoppingCart,
   FiUser,
   FiUsers,
   FiX,
 } from "react-icons/fi";
-import {
-  getApprovalNotifications,
-  markAllApprovalNotificationsRead,
-  markApprovalNotificationRead,
-} from "../../services/accountApproval.mock";
+import { useNotifications } from "../../hooks/useNotifications";
 
-const initialNotifications = [
-  {
-    id: 1,
-    title: "طلب جديد",
-    message: "تم استلام طلب جديد رقم #1258 من شركة النور للتجارة.",
-    details:
-      "تم استلام طلب جديد من شركة النور للتجارة برقم #1258. يرجى مراجعة تفاصيل الطلب واتخاذ الإجراء المناسب.",
-    category: "الطلبات",
-    timeLabel: "منذ 5 دقائق",
-    dateTime: "25 مايو 2026 - 2:15 مساءً",
-    source: "نظام الطلبات",
-    sentBy: "النظام",
-    relatedOrderId: "#1258",
-    isRead: false,
-    icon: FiShoppingCart,
-    iconClass: "bg-[#FFE8D4] text-[#F2762E]",
-  },
-  {
-    id: 2,
-    title: "تم اعتماد مورد",
-    message: "تم اعتماد مورد \"مؤسسة اليسر\" بنجاح.",
-    details:
-      "اكتملت مراجعة بيانات مورد مؤسسة اليسر وتم اعتماد الحساب بنجاح ضمن المنصة.",
-    category: "العملاء",
-    timeLabel: "منذ 15 دقيقة",
-    dateTime: "25 مايو 2026 - 2:05 مساءً",
-    source: "إدارة الحسابات",
-    sentBy: "مدير النظام",
-    relatedEntity: "مؤسسة اليسر",
-    isRead: false,
-    icon: FiUser,
-    iconClass: "bg-[#F1DDF3] text-[#9C3AAA]",
-  },
-  {
-    id: 3,
-    title: "فاتورة مستحقة",
-    message: "فاتورة رقم #INV-2024-045 مستحقة في 30 يونيو 2026.",
-    details:
-      "يوجد استحقاق مالي للفاتورة رقم #INV-2024-045 بتاريخ 30 يونيو 2026 ويحتاج إلى المتابعة.",
-    category: "النظام",
-    timeLabel: "منذ 15 دقيقة",
-    dateTime: "25 مايو 2026 - 1:58 مساءً",
-    source: "النظام المالي",
-    sentBy: "النظام",
-    relatedEntity: "#INV-2024-045",
-    isRead: false,
-    icon: FiFileText,
-    iconClass: "bg-[#DDF4E4] text-[#20A44B]",
-  },
-  {
-    id: 4,
-    title: "تم اعتماد مورد",
-    message: "تم اعتماد مورد \"مؤسسة اليسر\" بنجاح.",
-    details:
-      "تم اعتماد حساب المورد بعد الانتهاء من مراجعة بيانات التسجيل والمستندات المطلوبة.",
-    category: "العملاء",
-    timeLabel: "منذ 3 ساعات",
-    dateTime: "25 مايو 2026 - 11:15 صباحًا",
-    source: "إدارة الحسابات",
-    sentBy: "مدير النظام",
-    relatedEntity: "مؤسسة اليسر",
-    isRead: true,
-    icon: FiPackage,
-    iconClass: "bg-[#E5F2F8] text-[#0B4D84]",
-  },
-  {
-    id: 5,
-    title: "تنبيه نظام",
-    message: "تم رصد تحديث يحتاج إلى مراجعة في إعدادات النظام.",
-    details:
-      "تم تسجيل تحديث جديد في إعدادات النظام ويُنصح بمراجعته للتأكد من توافق الإعدادات الحالية.",
-    category: "النظام",
-    timeLabel: "منذ 1 يوم",
-    dateTime: "24 مايو 2026 - 3:40 مساءً",
-    source: "النظام",
-    sentBy: "النظام",
-    isRead: true,
-    icon: FiAlertTriangle,
-    iconClass: "bg-[#FFDCDC] text-[#C92A2A]",
-  },
-];
+const TYPE_UI = {
+  account_submitted: { category: "العملاء", icon: FiUser, iconClass: "bg-[#F1DDF3] text-[#9C3AAA]", source: "طلبات الانضمام" },
+  order_placed: { category: "الطلبات", icon: FiShoppingCart, iconClass: "bg-[#FFE8D4] text-[#F2762E]", source: "نظام الطلبات" },
+};
 
-function approvalNotificationToUi(notification) {
+const DEFAULT_UI = { category: "النظام", icon: FiAlertTriangle, iconClass: "bg-[#E5F2F8] text-[#0B4D84]", source: "النظام" };
+
+// تحويل تنبيه السيرفر لشكل بطاقات الصفحة
+function toUi(notification) {
+  const ui = TYPE_UI[notification.type] ?? DEFAULT_UI;
+
   return {
-    ...notification,
-    icon: FiUser,
-    iconClass: "bg-[#F1DDF3] text-[#9C3AAA]",
+    ...ui,
+    id: notification.id,
+    title: notification.title,
+    message: notification.message,
+    details: notification.message,
+    timeLabel: notification.time,
+    dateTime: notification.createdAt ? new Date(notification.createdAt).toLocaleString("ar-EG-u-nu-latn") : "",
+    sentBy: "النظام",
+    isRead: notification.read,
+    kind: notification.type === "account_submitted" ? "account-approval" : notification.type,
   };
-}
-
-function getInitialNotifications() {
-  const approvalNotifications = getApprovalNotifications().map(
-    approvalNotificationToUi,
-  );
-  return [...approvalNotifications, ...initialNotifications];
 }
 
 const filters = [
@@ -125,7 +48,8 @@ const filters = [
 ];
 
 export default function AdminNotifications() {
-  const [notifications, setNotifications] = useState(getInitialNotifications);
+  const { notifications: rawNotifications, markRead, markAllRead } = useNotifications();
+  const notifications = useMemo(() => rawNotifications.map(toUi), [rawNotifications]);
   const [activeFilter, setActiveFilter] = useState("الكل");
   const [selectedNotificationId, setSelectedNotificationId] = useState(null);
 
@@ -152,26 +76,11 @@ export default function AdminNotifications() {
   }, [activeFilter, notifications]);
 
   const markAsRead = (notificationId) => {
-    const notification = notifications.find((item) => item.id === notificationId);
-    if (notification?.kind === "account-approval") {
-      markApprovalNotificationRead(notificationId);
-    }
-
-    setNotifications((currentNotifications) =>
-      currentNotifications.map((item) =>
-        item.id === notificationId ? { ...item, isRead: true } : item,
-      ),
-    );
+    markRead(notificationId);
   };
 
   const markAllAsRead = () => {
-    markAllApprovalNotificationsRead();
-    setNotifications((currentNotifications) =>
-      currentNotifications.map((notification) => ({
-        ...notification,
-        isRead: true,
-      })),
-    );
+    markAllRead();
   };
 
   return (

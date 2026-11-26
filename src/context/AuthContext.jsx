@@ -101,4 +101,5 @@ export function AuthProvider({ children }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- الخطاف جزء من واجهة السياق نفسه
 export const useAuth = () => useContext(AuthContext);

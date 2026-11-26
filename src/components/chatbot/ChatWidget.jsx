@@ -64,10 +64,8 @@ export default function ChatWidget() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen]);
 
-  // إخفاء النافذة إذا انتقل المستخدم لصفحة غير مخدومة.
-  useEffect(() => {
-    if (isHidden) setIsOpen(false);
-  }, [isHidden]);
+  // إخفاء النافذة إذا انتقل المستخدم لصفحة غير مخدومة (تُعدَّل أثناء الرسم بدل effect).
+  if (isHidden && isOpen) setIsOpen(false);
 
   if (isHidden) return null;
 

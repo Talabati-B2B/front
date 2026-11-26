@@ -1,7 +1,14 @@
-import {
-  currentStoreOrders,
-  previousStoreOrders,
-} from "../store/storeOrders.mock";
+import { api } from "../api";
+
+/*
+ * الطلبات الحقيقية من السيرفر.
+ *
+ * المتجر: GET /api/store/order/my-orders ، الإنشاء POST /api/store/order/checkout
+ *         (من السلة المحفوظة على السيرفر، وطلب مستقل لكل مورد)
+ * المورد: GET /api/supplier/orders ، القبول/الرفض PUT /api/supplier/orders/{id}/status
+ *
+ * الواجهة تستخدم ثلاث حالات فقط؛ حالات السيرفر تُطوى عليها هنا.
+ */
 
 export const ORDER_STATUS = Object.freeze({
   PENDING: "pending",
@@ -24,125 +31,27 @@ export const orderStatusTransitions = {
   },
 };
 
-export const ORDERS_STORAGE_KEY = "talabaty_orders";
-const ORDERS_CHANGED_EVENT = "talabaty:orders-changed";
-
-const SUPPLIER_IDS_BY_NAME = {
-  "شركة الأمل": 2,
-  "شركة الأمل للتجارة": 2,
-  "شركة الصافي": 2,
-  "شركة المدينة": 4,
-  "مؤسسة النور للتجارة": 5,
-  "الخليج للتجارة": 7,
-  "مؤسسة التموين": 8,
-  "شركة الموارد الغذائية": 101,
-  "الوطنية للزيوت": 102,
-  "مصنع السكر العربي": 103,
-  "مياه نقي": 104,
-  "شركة المطاحن": 105,
-  "الواحة الغذائية": 106,
+const SERVER_TO_UI = {
+  pending: ORDER_STATUS.PENDING,
+  accepted: ORDER_STATUS.APPROVED,
+  preparing: ORDER_STATUS.APPROVED,
+  shipped: ORDER_STATUS.APPROVED,
+  delivered: ORDER_STATUS.APPROVED,
+  canceled: ORDER_STATUS.REJECTED,
 };
 
-const legacySupplierOrders = [
-  {
-    id: "SUP-1",
-    orderNumber: "TB-OR-001",
-    storeName: "بيتي مول",
-    date: "2026-07-24",
-    total: 240,
-    status: ORDER_STATUS.PENDING,
-  },
-  {
-    id: "SUP-2",
-    orderNumber: "TB-OR-002",
-    storeName: "لاكاسا مول",
-    date: "2026-07-20",
-    total: 30,
-    status: ORDER_STATUS.APPROVED,
-  },
-  {
-    id: "SUP-3",
-    orderNumber: "TB-OR-003",
-    storeName: "سوبر ماركت عجور",
-    date: "2026-07-16",
-    total: 40,
-    status: ORDER_STATUS.APPROVED,
-  },
-  {
-    id: "SUP-4",
-    orderNumber: "TB-OR-004",
-    storeName: "مطعم بلدنا",
-    date: "2026-07-14",
-    total: 50,
-    status: ORDER_STATUS.APPROVED,
-  },
-  {
-    id: "SUP-5",
-    orderNumber: "TB-OR-005",
-    storeName: "بازوكا كافي",
-    date: "2026-07-10",
-    total: 50,
-    status: ORDER_STATUS.APPROVED,
-  },
-  {
-    id: "SUP-6",
-    orderNumber: "TB-OR-006",
-    storeName: "سوبر ماركت الأصدقاء",
-    date: "2026-07-08",
-    total: 180,
-    status: ORDER_STATUS.REJECTED,
-  },
-  {
-    id: "SUP-7",
-    orderNumber: "TB-OR-007",
-    storeName: "متجر الوفاء",
-    date: "2026-07-06",
-    total: 320,
-    status: ORDER_STATUS.PENDING,
-  },
-  {
-    id: "SUP-8",
-    orderNumber: "TB-OR-008",
-    storeName: "ماركت المدينة",
-    date: "2026-07-04",
-    total: 125,
-    status: ORDER_STATUS.APPROVED,
-  },
-  {
-    id: "SUP-9",
-    orderNumber: "TB-OR-009",
-    storeName: "أسواق النخيل",
-    date: "2026-07-02",
-    total: 275,
-    status: ORDER_STATUS.APPROVED,
-  },
-  {
-    id: "SUP-10",
-    orderNumber: "TB-OR-010",
-    storeName: "متجر الجودة",
-    date: "2026-06-30",
-    total: 410,
-    status: ORDER_STATUS.APPROVED,
-  },
-].map((order, index) => ({
-  ...order,
-  storeId: 9000 + index,
-  supplierId: 2,
-  supplierName: "شركة الصافي",
-  supplier: "شركة الصافي",
-  supplierInitial: "ص",
-  supplierClass: "bg-[#36965D]",
-  createdAt: `${order.date}T12:00:00.000Z`,
-  dateLabel: order.date,
-  timeLabel: "",
-  paymentStatus: "غير مدفوع",
-  deliveryAddress: "",
-  items: [],
-}));
+const UI_TO_SERVER = {
+  [ORDER_STATUS.APPROVED]: "accepted",
+  [ORDER_STATUS.REJECTED]: "canceled",
+};
 
-function canUseStorage() {
-  return typeof window !== "undefined" && Boolean(window.localStorage);
-}
+const SUPPLIER_COLORS = [
+  "bg-[#40577B]",
+  "bg-[#36965D]",
+  "bg-[#F2762E]",
+  "bg-[#4F92AE]",
+  "bg-[#8B5CF6]",
+];
 
 function formatOrderDate(date) {
   try {
@@ -167,832 +76,225 @@ function formatOrderTime(date) {
   }
 }
 
-function canonicalStatus(status) {
-  if (Object.values(ORDER_STATUS).includes(status)) {
-    return status;
-  }
+export function normalizeApiOrder(order) {
+  const createdAt = order.created_at ?? new Date().toISOString();
+  const createdDate = new Date(createdAt);
+  const supplierName = order.supplier?.company_name ?? "مورد";
+  const supplierId = order.supplier?.id ?? null;
 
-  if (
-    status === "جديد" ||
-    status === "بانتظار القبول" ||
-    status === "قيد المراجعة"
-  ) {
-    return ORDER_STATUS.PENDING;
-  }
-
-  if (
-    status === "مرفوض" ||
-    status === "ملغي"
-  ) {
-    return ORDER_STATUS.REJECTED;
-  }
-
-  return ORDER_STATUS.APPROVED;
-}
-
-function supplierIdFromOrder(order) {
-  const supplierName =
-    order.supplierName ||
-    order.supplier ||
-    "unknown";
-
-  const mappedSupplierId =
-    SUPPLIER_IDS_BY_NAME[supplierName];
-
-  const currentSupplierId =
-    order.supplierId;
-
-  // إصلاح الطلبات القديمة التي تم تخزين المورد فيها كنص supplier:name
-  if (
-    mappedSupplierId != null &&
-    (
-      currentSupplierId == null ||
-      String(currentSupplierId).startsWith("supplier:")
-    )
-  ) {
-    return mappedSupplierId;
-  }
-
-  return (
-    currentSupplierId ??
-    mappedSupplierId ??
-    `supplier:${supplierName}`
-  );
-}
-
-function normalizeItem(item) {
-  return {
-    ...item,
-    productId: item.productId ?? item.id,
+  const items = (order.items ?? []).map((item) => ({
+    productId: item.product_id,
     name: item.name || "منتج",
     sku: item.sku || "",
-    quantity: Math.max(
-      1,
-      Number(item.quantity) || 1,
-    ),
-    unitPrice: Math.max(
-      0,
-      Number(
-        item.unitPrice ??
-        item.price,
-      ) || 0,
-    ),
-    image: item.image || "",
-  };
-}
-
-function normalizeOrder(order) {
-  const createdAt =
-    order.createdAt ||
-    `${
-      order.date ||
-      new Date().toISOString().slice(0, 10)
-    }T12:00:00.000Z`;
-
-  const createdDate =
-    new Date(createdAt);
-
-  const supplierName =
-    order.supplierName ||
-    order.supplier ||
-    "مورد";
-
-  const items =
-    Array.isArray(order.items)
-      ? order.items.map(normalizeItem)
-      : [];
-
-  const total =
-    Number(order.total) ||
-    items.reduce(
-      (sum, item) =>
-        sum +
-        item.unitPrice *
-        item.quantity,
-      0,
-    );
+    quantity: Number(item.quantity) || 0,
+    unitPrice: Number(item.unit_price) || 0,
+    price: Number(item.unit_price) || 0,
+    subtotal: Number(item.subtotal) || 0,
+    image: item.image_url || "",
+  }));
 
   return {
-    ...order,
-
     id: order.id,
-
-    orderNumber:
-      order.orderNumber ||
-      `#ORD-${order.id}`,
-
-    storeId:
-      order.storeId,
-
-    storeName:
-      order.storeName ||
-      "متجر",
-
-    supplierId:
-      supplierIdFromOrder(order),
-
+    orderNumber: order.order_number ?? `#${order.id}`,
+    storeId: order.store?.id ?? null,
+    storeName: order.store?.store_name ?? "متجر",
+    supplierId,
     supplierName,
-
-    supplier:
-      supplierName,
-
-    supplierInitial:
-      order.supplierInitial ||
-      supplierName
-        .trim()
-        .charAt(0) ||
-      "م",
-
-    supplierClass:
-      order.supplierClass ||
-      "bg-[#40577B]",
-
+    supplier: supplierName,
+    supplierInitial: supplierName.trim().charAt(0) || "م",
+    supplierClass: SUPPLIER_COLORS[Number(supplierId ?? 0) % SUPPLIER_COLORS.length],
     items,
-
-    total,
-
-    status:
-      canonicalStatus(
-        order.status,
-      ),
-
+    total: Number(order.total_price) || 0,
+    serverStatus: order.status,
+    status: SERVER_TO_UI[order.status] ?? ORDER_STATUS.PENDING,
     createdAt,
-
-    date:
-      order.date ||
-      createdAt.slice(0, 10),
-
-    dateLabel:
-      order.dateLabel ||
-      formatOrderDate(
-        createdDate,
-      ),
-
-    timeLabel:
-      order.timeLabel ||
-      formatOrderTime(
-        createdDate,
-      ),
-
-    paymentStatus:
-      order.paymentStatus ||
-      "غير مدفوع",
-
-    deliveryAddress:
-      order.deliveryAddress ||
-      "",
-
-    rejectionReason:
-      order.rejectionReason ||
-      null,
+    date: createdAt.slice(0, 10),
+    dateLabel: formatOrderDate(createdDate),
+    timeLabel: formatOrderTime(createdDate),
+    paymentStatus: order.payment_status === "paid" ? "مدفوع" : "غير مدفوع",
+    deliveryAddress: order.delivery_address ?? "",
+    rejectionReason: null,
   };
 }
 
-function seedStoreOrders() {
-  const normalizeStoreSeed = (
-    order,
-    isPrevious,
-  ) =>
-    normalizeOrder({
-      ...order,
+let cache = [];
+let loadedFor = null;
+let inflight = null;
+const listeners = new Set();
 
-      id:
-        `STORE-${order.id}`,
-
-      storeId:
-        1,
-
-      storeName:
-        "متجر النور",
-
-      supplierId:
-        supplierIdFromOrder(
-          order,
-        ),
-
-      status:
-        canonicalStatus(
-          order.status,
-        ),
-
-      createdAt:
-        `${order.date}T12:00:00.000Z`,
-
-      isPrevious,
-    });
-
-  return [
-    ...currentStoreOrders.map(
-      (order) =>
-        normalizeStoreSeed(
-          order,
-          false,
-        ),
-    ),
-
-    ...previousStoreOrders.map(
-      (order) =>
-        normalizeStoreSeed(
-          order,
-          true,
-        ),
-    ),
-  ];
-}
-
-function seedOrders() {
-  return [
-    ...seedStoreOrders(),
-    ...legacySupplierOrders,
-  ].map(normalizeOrder);
-}
-
-function readOrders() {
-  if (!canUseStorage()) {
-    return seedOrders();
-  }
-
+function currentRole() {
   try {
-    const raw =
-      window.localStorage.getItem(
-        ORDERS_STORAGE_KEY,
-      );
+    return JSON.parse(localStorage.getItem("user") ?? "null")?.role ?? null;
+  } catch {
+    return null;
+  }
+}
 
-    const parsed =
-      raw
-        ? JSON.parse(raw)
+function emit() {
+  listeners.forEach((listener) => listener(cache));
+}
+
+export async function refreshOrders() {
+  const role = currentRole();
+  const endpoint =
+    role === "store"
+      ? "/api/store/order/my-orders"
+      : role === "supplier"
+        ? "/api/supplier/orders"
         : null;
 
-    if (Array.isArray(parsed)) {
-      return parsed.map(
-        normalizeOrder,
-      );
-    }
-  } catch {
-    // في حال وجود بيانات تالفة نرجع للبيانات الافتراضية
+  if (!endpoint) {
+    cache = [];
+    loadedFor = role;
+    emit();
+    return cache;
   }
 
-  const seeded =
-    seedOrders();
-
-  writeOrders(
-    seeded,
-    false,
-  );
-
-  return seeded;
-}
-
-function writeOrders(
-  ordersValue,
-  notify = true,
-) {
-  const normalized =
-    ordersValue.map(
-      normalizeOrder,
-    );
-
-  if (canUseStorage()) {
-    try {
-      window.localStorage.setItem(
-        ORDERS_STORAGE_KEY,
-        JSON.stringify(
-          normalized,
-        ),
-      );
-
-      if (notify) {
-        window.dispatchEvent(
-          new CustomEvent(
-            ORDERS_CHANGED_EVENT,
-          ),
-        );
-      }
-    } catch {
-      // تجاهل خطأ localStorage في نسخة mock
-    }
+  if (!inflight) {
+    inflight = api
+      .get(endpoint)
+      .then((res) => {
+        cache = (res.data?.data ?? []).map(normalizeApiOrder);
+        loadedFor = role;
+        emit();
+        return cache;
+      })
+      .finally(() => {
+        inflight = null;
+      });
   }
 
-  return normalized;
+  return inflight;
 }
 
-function buildOrderId(
-  index = 0,
-) {
-  return `ORD-${Date.now()}-${index + 1}`;
+function ensureLoaded() {
+  if (loadedFor !== currentRole() && !inflight) {
+    refreshOrders().catch(() => {});
+  }
 }
 
-function resolveStoreName(
-  store,
-) {
-  return (
-    store?.businessName ||
-    store?.storeName ||
-    [
-      store?.firstName,
-      store?.lastName,
-    ]
-      .filter(Boolean)
-      .join(" ") ||
-    "متجر"
-  );
-}
-
-export function getOrderStatusLabel(
-  status,
-) {
-  return (
-    ORDER_STATUS_LABELS[
-      canonicalStatus(status)
-    ] ||
-    String(status || "")
-  );
+export function getOrderStatusLabel(status) {
+  return ORDER_STATUS_LABELS[SERVER_TO_UI[status] ?? status] || String(status || "");
 }
 
 export function getOrders() {
-  return readOrders();
+  ensureLoaded();
+  return cache;
 }
 
-export function getOrdersForStore(
-  storeId,
-) {
-  if (storeId == null) {
-    return [];
-  }
-
-  return getOrders()
-    .filter(
-      (order) =>
-        String(order.storeId) ===
-        String(storeId),
-    )
-    .sort(
-      (a, b) =>
-        new Date(b.createdAt) -
-        new Date(a.createdAt),
-    );
+// السيرفر يرجّع طلبات صاحب الحساب فقط، فلا حاجة للفلترة هنا
+export function getOrdersForStore() {
+  return getOrders();
 }
 
-export function getOrdersForSupplier(
-  supplierId,
-) {
-  if (supplierId == null) {
-    return [];
-  }
-
-  return getOrders()
-    .filter(
-      (order) =>
-        String(
-          order.supplierId,
-        ) ===
-        String(
-          supplierId,
-        ),
-    )
-    .sort(
-      (a, b) =>
-        new Date(b.createdAt) -
-        new Date(a.createdAt),
-    );
+export function getOrdersForSupplier() {
+  return getOrders();
 }
 
-export function createOrdersFromCart(
-  cartItems,
-  store,
-) {
-  if (
-    !Array.isArray(cartItems) ||
-    cartItems.length === 0 ||
-    store?.id == null
-  ) {
-    return [];
-  }
-
-  const groups =
-    new Map();
-
-  cartItems.forEach(
-    (item) => {
-      const supplierName =
-        item.supplierName ||
-        item.supplier ||
-        "مورد";
-
-      let supplierId =
-        item.supplierId;
-
-      const mappedSupplierId =
-        SUPPLIER_IDS_BY_NAME[
-          supplierName
-        ];
-
-      // إصلاح أي supplierId قديم
-      if (
-        mappedSupplierId != null &&
-        (
-          supplierId == null ||
-          String(
-            supplierId,
-          ).startsWith(
-            "supplier:",
-          )
-        )
-      ) {
-        supplierId =
-          mappedSupplierId;
-      }
-
-      supplierId =
-        supplierId ??
-        mappedSupplierId ??
-        `supplier:${supplierName}`;
-
-      const key =
-        String(supplierId);
-
-      if (
-        !groups.has(key)
-      ) {
-        groups.set(
-          key,
-          {
-            supplierId,
-            supplierName,
-            items: [],
-          },
-        );
-      }
-
-      groups
-        .get(key)
-        .items.push(item);
-    },
-  );
-
-  if (
-    groups.size === 0
-  ) {
-    return [];
-  }
-
-  const existing =
-    getOrders();
-
-  const now =
-    new Date();
-
-  const storeName =
-    resolveStoreName(
-      store,
-    );
-
-  const createdOrders =
-    Array.from(
-      groups.values(),
-    ).map(
-      (
-        group,
-        index,
-      ) => {
-        const id =
-          buildOrderId(
-            index,
-          );
-
-        const items =
-          group.items.map(
-            (item) =>
-              normalizeItem({
-                productId:
-                  item.productId ??
-                  item.id,
-
-                name:
-                  item.name,
-
-                sku:
-                  item.sku,
-
-                quantity:
-                  item.quantity,
-
-                unitPrice:
-                  item.price,
-
-                image:
-                  item.image,
-              }),
-          );
-
-        return normalizeOrder({
-          id,
-
-          orderNumber:
-            `#${id}`,
-
-          storeId:
-            store.id,
-
-          storeName,
-
-          supplierId:
-            group.supplierId,
-
-          supplierName:
-            group.supplierName,
-
-          supplier:
-            group.supplierName,
-
-          items,
-
-          total:
-            items.reduce(
-              (
-                sum,
-                item,
-              ) =>
-                sum +
-                item.unitPrice *
-                item.quantity,
-              0,
-            ),
-
-          status:
-            ORDER_STATUS.PENDING,
-
-          createdAt:
-            now.toISOString(),
-
-          date:
-            now
-              .toISOString()
-              .slice(0, 10),
-
-          dateLabel:
-            formatOrderDate(
-              now,
-            ),
-
-          timeLabel:
-            formatOrderTime(
-              now,
-            ),
-
-          paymentStatus:
-            "غير مدفوع",
-
-          deliveryAddress:
-            store.deliveryAddress ||
-            store.address ||
-            store.location ||
-            "",
-
-          isPrevious:
-            false,
-        });
-      },
-    );
-
-  writeOrders([
-    ...createdOrders,
-    ...existing,
-  ]);
-
-  return createdOrders;
+/** تحويل سلة المتجر (المحفوظة على السيرفر) إلى طلبات: طلب لكل مورد. */
+export async function createOrdersFromCart() {
+  const res = await api.post("/api/store/order/checkout");
+  const created = (res.data?.data ?? []).map(normalizeApiOrder);
+  await refreshOrders().catch(() => {});
+  return created;
 }
 
-export function updateOrderStatus(
-  orderId,
-  nextStatus,
-  {
-    supplierId = null,
-    rejectionReason = null,
-  } = {},
-) {
-  const targetStatus =
-    canonicalStatus(
-      nextStatus,
-    );
+/** قبول/رفض الطلب من المورد. القبول يخصم المخزون على السيرفر. */
+export async function updateOrderStatus(orderId, nextStatus) {
+  const status = UI_TO_SERVER[nextStatus];
+  if (!status) return null;
 
-  if (
-    ![
-      ORDER_STATUS.APPROVED,
-      ORDER_STATUS.REJECTED,
-    ].includes(
-      targetStatus,
-    )
-  ) {
-    return null;
-  }
+  const res = await api.put(`/api/supplier/orders/${orderId}/status`, { status });
+  const updated = normalizeApiOrder(res.data?.data ?? {});
 
-  const ordersValue =
-    getOrders();
-
-  let updated = null;
-
-  const next =
-    ordersValue.map(
-      (order) => {
-        if (
-          String(order.id) !==
-          String(orderId)
-        ) {
-          return order;
-        }
-
-        if (
-          supplierId != null &&
-          String(
-            order.supplierId,
-          ) !==
-          String(
-            supplierId,
-          )
-        ) {
-          return order;
-        }
-
-        if (
-          order.status !==
-          ORDER_STATUS.PENDING
-        ) {
-          return order;
-        }
-
-        updated =
-          normalizeOrder({
-            ...order,
-
-            status:
-              targetStatus,
-
-            rejectionReason:
-              targetStatus ===
-              ORDER_STATUS.REJECTED
-                ? String(
-                    rejectionReason ||
-                    "",
-                  ).trim() ||
-                  null
-                : null,
-          });
-
-        return updated;
-      },
-    );
-
-  if (!updated) {
-    return null;
-  }
-
-  writeOrders(next);
+  cache = cache.map((order) => (String(order.id) === String(updated.id) ? updated : order));
+  emit();
 
   return updated;
 }
 
-export function subscribeOrders(
-  callback,
-) {
-  if (
-    typeof window ===
-    "undefined"
-  ) {
-    return () => {};
-  }
-
-  const notify = () =>
-    callback(
-      getOrders(),
-    );
-
-  const handleStorage = (
-    event,
-  ) => {
-    if (
-      event.key ===
-      ORDERS_STORAGE_KEY
-    ) {
-      notify();
-    }
-  };
-
-  window.addEventListener(
-    ORDERS_CHANGED_EVENT,
-    notify,
-  );
-
-  window.addEventListener(
-    "storage",
-    handleStorage,
-  );
+export function subscribeOrders(callback) {
+  listeners.add(callback);
+  ensureLoaded();
 
   return () => {
-    window.removeEventListener(
-      ORDERS_CHANGED_EVENT,
-      notify,
-    );
-
-    window.removeEventListener(
-      "storage",
-      handleStorage,
-    );
+    listeners.delete(callback);
   };
 }
 
-export const orders =
-  legacySupplierOrders;
+// لقطة الذاكرة كما هي (لـ useSyncExternalStore)
+export function getOrdersSnapshot() {
+  return cache;
+}
 
-export const orderStats = [
-  {
-    id: "total",
-    label: "إجمالي الطلبات الواردة",
-    value: "1,284",
-    icon: "total",
-    badge: {
-      text: "+12%",
-      tone: "success",
+const numberFormatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+
+/** بطاقات الطلبات الواردة للمورد من طلباته الحقيقية. */
+export function buildOrderStats(orderList) {
+  const count = (status) => orderList.filter((order) => order.status === status).length;
+  const today = new Date().toISOString().slice(0, 10);
+
+  return [
+    { id: "total", label: "إجمالي الطلبات الواردة", value: String(orderList.length), icon: "total" },
+    {
+      id: "pending",
+      label: "بانتظار القبول",
+      value: String(count(ORDER_STATUS.PENDING)),
+      icon: "pending",
+      badge: count(ORDER_STATUS.PENDING) > 0 ? { text: "تنبيه", tone: "warning" } : null,
     },
-  },
-  {
-    id: "pending",
-    label: "بانتظار القبول",
-    value: "42",
-    icon: "pending",
-    badge: {
-      text: "تنبيه",
-      tone: "warning",
+    { id: "processing", label: "طلبات مقبولة", value: String(count(ORDER_STATUS.APPROVED)), icon: "processing" },
+    {
+      id: "completed",
+      label: "مقبولة اليوم",
+      value: String(
+        orderList.filter((order) => order.status === ORDER_STATUS.APPROVED && order.date === today).length,
+      ),
+      icon: "completed",
     },
-  },
-  {
-    id: "processing",
-    label: "قيد التجهيز",
-    value: "156",
-    icon: "processing",
-    badge: null,
-  },
-  {
-    id: "completed",
-    label: "مكتملة اليوم",
-    value: "89",
-    icon: "completed",
-    badge: null,
-  },
-];
+  ];
+}
 
-export const topStores = [
-  {
-    id: 1,
-    name: "سوبر ماركت الأصدقاء",
-    activeOrders: 24,
-    revenue: "15,400",
-    progress: 80,
-  },
-  {
-    id: 2,
-    name: "كيرفور",
-    activeOrders: 18,
-    revenue: "12,100",
-    progress: 62,
-  },
-];
+/** أكثر المتاجر طلباً من المورد (حسب قيمة الطلبات غير المرفوضة). */
+export function buildTopStores(orderList, limit = 5) {
+  const byStore = new Map();
 
-export const recentActivities = [
-  {
-    id: 1,
-    title: "تم قبول الطلب #ORD-94208",
-    time: "منذ 5 دقائق",
-    type: "accepted",
-  },
-  {
-    id: 2,
-    title: "طلب جديد بانتظار القبول",
-    time: "منذ 12 دقيقة",
-    type: "pending",
-  },
-  {
-    id: 3,
-    title: "تم رفض الطلب #ORD-94182",
-    time: "منذ 45 دقيقة",
-    type: "rejected",
-  },
-  {
-    id: 4,
-    title: "تم بدء تجهيز الطلب #ORD-94175",
-    time: "منذ ساعة",
-    type: "accepted",
-  },
-  {
-    id: 5,
-    title: "طلب جديد بانتظار القبول",
-    time: "منذ ساعتين",
-    type: "pending",
-  },
-  {
-    id: 6,
-    title: "تم رفض الطلب #ORD-94160",
-    time: "منذ 3 ساعات",
-    type: "rejected",
-  },
-];
+  orderList
+    .filter((order) => order.status !== ORDER_STATUS.REJECTED)
+    .forEach((order) => {
+      const key = String(order.storeId ?? order.storeName);
+      const row = byStore.get(key) ?? { id: key, name: order.storeName, activeOrders: 0, total: 0 };
+      row.activeOrders += 1;
+      row.total += order.total;
+      byStore.set(key, row);
+    });
+
+  const rows = [...byStore.values()].sort((a, b) => b.total - a.total).slice(0, limit);
+  const max = rows[0]?.total || 1;
+
+  return rows.map((row) => ({
+    ...row,
+    revenue: numberFormatter.format(row.total),
+    progress: Math.round((row.total / max) * 100),
+  }));
+}
+
+/** آخر النشاطات من حالات الطلبات. */
+export function buildRecentActivities(orderList, limit = 6) {
+  return orderList.slice(0, limit).map((order) => ({
+    id: order.id,
+    title:
+      order.status === ORDER_STATUS.PENDING
+        ? `طلب جديد ${order.orderNumber} من ${order.storeName}`
+        : order.status === ORDER_STATUS.APPROVED
+          ? `تم قبول الطلب ${order.orderNumber}`
+          : `تم رفض الطلب ${order.orderNumber}`,
+    time: `${order.dateLabel} ${order.timeLabel}`.trim(),
+    type:
+      order.status === ORDER_STATUS.PENDING
+        ? "pending"
+        : order.status === ORDER_STATUS.APPROVED
+          ? "accepted"
+          : "rejected",
+  }));
+}

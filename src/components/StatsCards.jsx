@@ -5,7 +5,8 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { FaCheckCircle } from "react-icons/fa";
-import { orderStats } from "../services/order/order";
+import { buildOrderStats } from "../services/order/order";
+import { useOrders } from "../hooks/useOrders";
 
 const ICONS = {
   total: {
@@ -54,6 +55,7 @@ function StatBadge({ badge }) {
 }
 
 export default function StatsCards() {
+  const orderStats = buildOrderStats(useOrders());
   return (
     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
       {orderStats.map((stat) => {

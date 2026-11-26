@@ -18,11 +18,7 @@ import {
   Warehouse,
   X,
 } from "lucide-react";
-import {
-  storeProductCategories,
-  storeProductSummary,
-  storeStockStatuses,
-} from "../../services/store/storeProducts.mock";
+import { storeStockStatuses } from "../../services/store/storeProducts.mock";
 
 const PRODUCTS_PER_PAGE = 10;
 
@@ -331,6 +327,26 @@ function ProductsContent({ initialSearchTerm = "" }) {
       direction: "rtl",
     });
   };
+
+  // ملخص وفئات محسوبة من المنتجات الحقيقية
+  const storeProductCategories = useMemo(
+    () => [...new Set(products.map((product) => product.category).filter(Boolean))],
+    [products],
+  );
+
+  const storeProductSummary = useMemo(() => {
+    const outOfStock = products.filter((p) => p.stockStatus === "نفذ المخزون").length;
+    const lowStock = products.filter((p) => p.stockStatus === "مخزون منخفض").length;
+    const suppliers = new Set(products.map((p) => p.supplierId)).size;
+    const cartTotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+    return [
+      { id: "purchases", label: "قيمة السلة الحالية", value: `${cartTotal.toFixed(2)} ₪`, helper: `${cartItems.length} منتج في السلة`, tone: "navy" },
+      { id: "products", label: "إجمالي المنتجات", value: String(products.length), helper: `من ${suppliers} مورد`, tone: "green" },
+      { id: "out-of-stock", label: "نفذ المخزون", value: String(outOfStock), helper: "منتج غير متوفر حالياً", tone: "cyan" },
+      { id: "popular", label: "مخزون منخفض", value: String(lowStock), helper: "منتج قارب على النفاد", tone: "orange" },
+    ];
+  }, [products, cartItems]);
 
   const filteredProducts = useMemo(() => {
     const localSearch = searchTerm.trim().toLowerCase();

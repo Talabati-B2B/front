@@ -15,6 +15,7 @@ import {
 import Sidebar from "../../components/Sidebar";
 import Topbar from "../../components/Topbar";
 import { useAuth } from "../../context/AuthContext";
+import { getApiErrorMessage } from "../../utils/apiError";
 import {
   deleteStoreProduct,
   getSupplierProducts,
@@ -396,21 +397,20 @@ export default function Products() {
       return;
     }
 
+    // الرمز والفئة والوحدة يحددها السيرفر؛ نرسل الاسم والسعر والكمية
     updateStoreProduct(editingProduct.id, {
       name,
-      sku,
-      category,
       price,
       stockQuantity,
-      availableQuantity: stockQuantity,
-      stockUnit,
-      stockStatus: editForm.stockStatus,
-    });
-
-    setLocalProducts(getSupplierProducts(user?.id));
-    setEditingProduct(null);
-    setEditError("");
-    setCurrentPage(1);
+    })
+      .then(() => {
+        setEditingProduct(null);
+        setEditError("");
+        setCurrentPage(1);
+      })
+      .catch((error) => {
+        setEditError(getApiErrorMessage(error));
+      });
   };
 
   const handleConfirmDelete = () => {
@@ -418,11 +418,12 @@ export default function Products() {
       return;
     }
 
-    deleteStoreProduct(deletingProduct.id, user?.id);
-    setLocalProducts(getSupplierProducts(user?.id));
-
-    setDeletingProduct(null);
-    setCurrentPage(1);
+    deleteStoreProduct(deletingProduct.id)
+      .catch(() => {})
+      .finally(() => {
+        setDeletingProduct(null);
+        setCurrentPage(1);
+      });
   };
 
   const summaryCards = [

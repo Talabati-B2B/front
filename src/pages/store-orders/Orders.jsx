@@ -15,7 +15,6 @@ import {
   X,
 } from "lucide-react";
 
-import { storeOrderSummary } from "../../services/store/storeOrders.mock";
 
 
 /*
@@ -127,14 +126,26 @@ function getOrderSubtotal(order) {
   );
 }
 
+// الإجمالي كما ثبّته السيرفر وقت الطلب (لا ضريبة مضافة على المنصة حالياً)
+// بطاقات الملخص من طلبات المتجر الحقيقية
+function buildOrderSummary(orders) {
+  const count = (status) => orders.filter((order) => order.status === status).length;
+
+  return [
+    { id: "all", label: "إجمالي الطلبات", value: orders.length, helper: "كل الطلبات", tone: "blue" },
+    { id: "processing", label: "بانتظار المورد", value: count("pending"), helper: "طلبات قيد المراجعة", tone: "orange" },
+    { id: "delivered", label: "مقبولة", value: count("approved"), helper: "وافق عليها المورد", tone: "green" },
+    { id: "cancelled", label: "مرفوضة", value: count("rejected"), helper: "رفضها المورد", tone: "red" },
+  ];
+}
+
 function getOrderTotals(order) {
   const subtotal = getOrderSubtotal(order);
-  const tax = subtotal * 0.15;
 
   return {
     subtotal,
-    tax,
-    total: subtotal + tax,
+    tax: 0,
+    total: Number(order.total) || subtotal,
   };
 }
 
@@ -210,7 +221,7 @@ function OrderDetails({
     );
   }
 
-  const { subtotal, tax, total } =
+  const { subtotal, total } =
     getOrderTotals(order);
 
   return (
@@ -344,16 +355,6 @@ function OrderDetails({
             </span>
           </div>
 
-          <div className="flex items-center justify-between gap-4 py-1.5">
-            <span className="text-[#8A9099]">
-              الضريبة (15%)
-            </span>
-
-            <span className="font-semibold text-[#40516C]">
-              ₪ {tax.toFixed(2)}
-            </span>
-          </div>
-
           <div className="mt-1 flex items-center justify-between gap-4 py-2">
             <span className="text-[13px] font-bold text-[#20365A]">
               الإجمالي الكلي
@@ -408,7 +409,7 @@ function InvoiceModal({ order, onClose }) {
     return null;
   }
 
-  const { subtotal, tax, total } =
+  const { subtotal, total } =
     getOrderTotals(order);
 
   return (
@@ -535,16 +536,6 @@ function InvoiceModal({ order, onClose }) {
 
             <span>
               ₪ {subtotal.toFixed(2)}
-            </span>
-          </div>
-
-          <div className="flex justify-between gap-4">
-            <span className="text-[#8A9099]">
-              الضريبة (15%)
-            </span>
-
-            <span>
-              ₪ {tax.toFixed(2)}
             </span>
           </div>
 
@@ -1123,7 +1114,7 @@ function OrdersContent({
           </div>
 
           <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {storeOrderSummary.map((item) => (
+            {buildOrderSummary([...currentOrders, ...previousOrders]).map((item) => (
               <SummaryCard
                 key={item.id}
                 item={item}

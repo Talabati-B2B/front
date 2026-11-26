@@ -3,6 +3,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../../context/AuthContext";
+import { useNotifications } from "../../hooks/useNotifications";
+import { getApiErrorMessage } from "../../utils/apiError";
+import {
+  addCartItem,
+  deleteCartItem,
+  fetchCart,
+  setCartItemQuantity,
+} from "../../services/store/cart";
 
 import StoreSidebar from "../store/StoreSidebar";
 import StoreTopbar from "../store/StoreTopbar";
@@ -26,13 +34,7 @@ import {
   uploadAccountAvatar,
 } from "../../services/profileService/accountProfile";
 
-import { storeNotifications as defaultNotifications } from "../../services/store/storeNotifications.mock";
 
-const STORAGE_KEYS = {
-  cart: "talabaty-store-cart",
-  profile: "talabaty-store-profile",
-  notifications: "talabaty-store-notifications",
-};
 
 const STORE_TITLES = {
   "/store": "لوحة التحكم",
@@ -45,23 +47,7 @@ const STORE_TITLES = {
   "/store/profile": "ملف الشخصي",
 };
 
-function readStoredValue(key, fallback) {
-  try {
-    const rawValue = window.localStorage.getItem(key);
 
-    return rawValue ? JSON.parse(rawValue) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeStoredValue(key, value) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Mock storage only.
-  }
-}
 
 export default function StoreLayout() {
   const location = useLocation();
@@ -92,9 +78,9 @@ export default function StoreLayout() {
 
   const [products, setProducts] = useState(() => getStoreProducts());
 
-  const [cartItems, setCartItems] = useState(() =>
-    readStoredValue(STORAGE_KEYS.cart, []),
-  );
+  // السلة على السيرفر
+  const [cartItems, setCartItems] = useState([]);
+  const [cartError, setCartError] = useState("");
 
   // بيانات المتجر الحقيقية كما سجّلها صاحبه (تُقرأ من /api/user/profile)
   const [storeProfile, setStoreProfile] = useState(() => ({
@@ -125,9 +111,12 @@ export default function StoreLayout() {
     };
   }, []);
 
-  const [notifications, setNotifications] = useState(() =>
-    readStoredValue(STORAGE_KEYS.notifications, defaultNotifications),
-  );
+  // التنبيهات الحقيقية (قبول/رفض الطلبات، قرارات الحساب)
+  const {
+    notifications,
+    markRead: markNotificationRead,
+    markAllRead: markAllNotificationsRead,
+  } = useNotifications();
 
   const [profileActions, setProfileActions] = useState(null);
 
@@ -159,12 +148,13 @@ export default function StoreLayout() {
   }, [storeId, ordersRevision]);
 
   const currentOrders = useMemo(
-    () => storeOrders.filter((order) => !order.isPrevious),
+    // الحالية: بانتظار موافقة المورد، والسابقة: ما قرّر فيه المورد
+    () => storeOrders.filter((order) => order.status === "pending"),
     [storeOrders],
   );
 
   const previousOrders = useMemo(
-    () => storeOrders.filter((order) => Boolean(order.isPrevious)),
+    () => storeOrders.filter((order) => order.status !== "pending"),
     [storeOrders],
   );
 
@@ -215,12 +205,30 @@ export default function StoreLayout() {
    */
 
   useEffect(() => {
-    writeStoredValue(STORAGE_KEYS.cart, cartItems);
-  }, [cartItems]);
+    let active = true;
 
-  useEffect(() => {
-    writeStoredValue(STORAGE_KEYS.notifications, notifications);
-  }, [notifications]);
+    fetchCart()
+      .then((items) => active && setCartItems(items))
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const runCartAction = (request) =>
+    request
+      .then((items) => {
+        setCartItems(items);
+        setCartError("");
+        return true;
+      })
+      .catch((error) => {
+        setCartError(getApiErrorMessage(error));
+        fetchCart().then(setCartItems).catch(() => {});
+        return false;
+      });
+
 
   /*
    * --------------------------------------------------
@@ -238,90 +246,41 @@ export default function StoreLayout() {
    * --------------------------------------------------
    */
 
-  const addToCart = (product) => {
+  const addToCart = (product, quantity = 1) => {
     if (!product || product.availableQuantity <= 0) {
       return false;
     }
 
-    let added = false;
+    runCartAction(addCartItem(product.id, quantity));
 
-    setCartItems((currentItems) => {
-      const existingIndex = currentItems.findIndex(
-        (item) => String(item.id) === String(product.id),
-      );
-
-      if (existingIndex === -1) {
-        added = true;
-
-        return [
-          ...currentItems,
-          {
-            ...product,
-            quantity: 1,
-          },
-        ];
-      }
-
-      const existingItem = currentItems[existingIndex];
-
-      if (existingItem.quantity >= product.availableQuantity) {
-        return currentItems;
-      }
-
-      const nextItems = [...currentItems];
-
-      nextItems[existingIndex] = {
-        ...existingItem,
-
-        quantity: existingItem.quantity + 1,
-      };
-
-      added = true;
-
-      return nextItems;
-    });
-
-    return added;
+    return true;
   };
 
-  /*
-   * --------------------------------------------------
-   * UPDATE CART QUANTITY
-   * --------------------------------------------------
-   */
+  const findCartItem = (productId) =>
+    cartItems.find((item) => String(item.id) === String(productId));
 
   const updateCartItemQuantity = (productId, nextQuantity) => {
-    setCartItems((currentItems) =>
-      currentItems.map((item) => {
-        if (String(item.id) !== String(productId)) {
-          return item;
-        }
+    const item = findCartItem(productId);
+    if (!item) return;
 
-        const normalizedQuantity = Math.min(
-          item.availableQuantity,
-
-          Math.max(1, Number(nextQuantity) || 1),
-        );
-
-        return {
-          ...item,
-
-          quantity: normalizedQuantity,
-        };
-      }),
+    const quantity = Math.min(
+      item.availableQuantity,
+      Math.max(1, Number(nextQuantity) || 1),
     );
+
+    // تحديث فوري للعرض ثم المزامنة مع السيرفر
+    setCartItems((current) =>
+      current.map((row) => (row === item ? { ...row, quantity } : row)),
+    );
+    runCartAction(setCartItemQuantity(item.cartItemId, quantity));
   };
 
-  /*
-   * --------------------------------------------------
-   * REMOVE CART ITEM
-   * --------------------------------------------------
-   */
-
   const removeCartItem = (productId) => {
-    setCartItems((currentItems) =>
-      currentItems.filter((item) => String(item.id) !== String(productId)),
-    );
+    const item = findCartItem(productId);
+    if (!item) return;
+
+    setCartItems((current) => current.filter((row) => row !== item));
+    runCartAction(deleteCartItem(item.cartItemId));
   };
 
   /*
@@ -364,35 +323,16 @@ export default function StoreLayout() {
       };
     }
 
-    setCartItems((currentItems) => {
-      const nextItems = [...currentItems];
-
-      availableProducts.forEach((product) => {
-        const existingIndex = nextItems.findIndex(
-          (item) => String(item.id) === String(product.id),
-        );
-
-        if (existingIndex === -1) {
-          nextItems.push(product);
-
-          return;
-        }
-
-        const existingItem = nextItems[existingIndex];
-
-        nextItems[existingIndex] = {
-          ...product,
-
-          quantity: Math.min(
-            product.availableQuantity,
-
-            existingItem.quantity + product.quantity,
-          ),
-        };
-      });
-
-      return nextItems;
-    });
+    // نضيفها للسلة على السيرفر واحداً تلو الآخر
+    availableProducts
+      .reduce(
+        (chain, product) =>
+          chain.then(() => addCartItem(product.id, product.quantity).catch(() => null)),
+        Promise.resolve(),
+      )
+      .then(() => fetchCart())
+      .then(setCartItems)
+      .catch(() => {});
 
     return {
       addedCount: availableProducts.length,
@@ -407,74 +347,22 @@ export default function StoreLayout() {
    * --------------------------------------------------
    */
 
-  const createOrdersFromCart = () => {
-    if (cartItems.length === 0 || storeId == null) {
+  const createOrdersFromCart = async () => {
+    if (cartItems.length === 0) {
       return [];
     }
 
-    const createdOrders = createSharedOrdersFromCart(cartItems, {
-      ...user,
-
-      /*
-       * مهم:
-       * order.js يعتمد على id كـ storeId.
-       */
-      id: storeId,
-
-      storeId,
-
-      storeName: storeProfile.storeName,
-
-      businessName: user?.businessName || storeProfile.storeName,
-
-      address: storeProfile.address,
-
-      deliveryAddress: storeProfile.address,
-    });
-
-    if (createdOrders.length === 0) {
+    try {
+      const createdOrders = await createSharedOrdersFromCart();
+      setCartItems([]);
+      setCartError("");
+      setOrdersRevision((revision) => revision + 1);
+      return createdOrders;
+    } catch (error) {
+      setCartError(getApiErrorMessage(error));
+      fetchCart().then(setCartItems).catch(() => {});
       return [];
     }
-
-    /*
-     * createSharedOrdersFromCart يطلق
-     * orders-changed event.
-     *
-     * لكن نرفع revision أيضاً هنا لضمان
-     * تحديث الواجهة فوراً.
-     */
-
-    setOrdersRevision((revision) => revision + 1);
-
-    /*
-     * إفراغ السلة بعد نجاح إنشاء الطلب.
-     */
-
-    setCartItems([]);
-
-    /*
-     * Notifications
-     */
-
-    setNotifications((current) => [
-      ...createdOrders.map((order, index) => ({
-        id: Date.now() + index,
-
-        title: "تم إنشاء الطلب",
-
-        message: `تم إنشاء ${order.orderNumber} لدى ${order.supplierName}.`,
-
-        orderNumber: order.orderNumber,
-
-        read: false,
-
-        createdAt: "الآن",
-      })),
-
-      ...current,
-    ]);
-
-    return createdOrders;
   };
 
   /*
@@ -503,29 +391,6 @@ export default function StoreLayout() {
    * --------------------------------------------------
    */
 
-  const markAllNotificationsRead = () => {
-    setNotifications((current) =>
-      current.map((notification) => ({
-        ...notification,
-
-        read: true,
-      })),
-    );
-  };
-
-  const markNotificationRead = (notificationId) => {
-    setNotifications((current) =>
-      current.map((notification) =>
-        notification.id === notificationId
-          ? {
-              ...notification,
-
-              read: true,
-            }
-          : notification,
-      ),
-    );
-  };
 
   const handleNotificationSelect = (notification) => {
     markNotificationRead(notification.id);
@@ -716,6 +581,7 @@ export default function StoreLayout() {
               reorderItems,
 
               createOrdersFromCart,
+              cartError,
 
               currentOrders,
               previousOrders,

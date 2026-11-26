@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import {
   Minus,
@@ -110,8 +110,10 @@ export default function Cart() {
     updateCartItemQuantity,
     removeCartItem,
     createOrdersFromCart,
+    cartError,
     setSearchValue,
   } = useOutletContext() ?? {};
+  const [submitting, setSubmitting] = useState(false);
 
   const supplierGroups = useMemo(() => {
     const groups = new Map();
@@ -255,10 +257,19 @@ export default function Cart() {
               </span>
             </div>
 
+            {cartError ? (
+              <p className="mb-3 rounded-lg bg-[#FEF2F2] px-3 py-2 text-[12px] font-semibold text-[#B42318]">
+                {cartError}
+              </p>
+            ) : null}
+
             <button
               type="button"
-              onClick={() => {
-                const createdOrders = createOrdersFromCart?.() ?? [];
+              disabled={submitting}
+              onClick={async () => {
+                setSubmitting(true);
+                const createdOrders = (await createOrdersFromCart?.()) ?? [];
+                setSubmitting(false);
                 if (createdOrders.length > 0) {
                   setSearchValue?.("");
                   navigate("/store/orders", {
@@ -266,8 +277,8 @@ export default function Cart() {
                       orderNumber: createdOrders[0].orderNumber,
                       successMessage:
                         createdOrders.length === 1
-                          ? "تم إنشاء الطلب محلياً وإضافته إلى الطلبات الحالية."
-                          : `تم إنشاء ${createdOrders.length} طلبات حسب الموردين وإضافتها إلى الطلبات الحالية.`,
+                          ? "تم إرسال طلبك للمورد وبانتظار موافقته."
+                          : `تم إرسال ${createdOrders.length} طلبات (طلب لكل مورد) وبانتظار موافقة الموردين.`,
                     },
                   });
                 }

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { IoIosSearch } from "react-icons/io";
 
+import { getApiErrorMessage } from "../utils/apiError";
 import { useAuth } from "../context/AuthContext";
 import {
   ORDER_STATUS,
@@ -244,68 +245,38 @@ export default function OrdersTable() {
     setCurrentPage(1);
   };
 
-  const handleAcceptOrder = (orderId) => {
-    if (supplierId == null) {
-      return;
+  const [actionError, setActionError] = useState("");
+
+  // القبول يخصم المخزون على السيرفر، والرفض يتركه كما هو
+  const changeOrderStatus = async (orderId, status) => {
+    setActionError("");
+
+    try {
+      const updated = await persistOrderStatus(orderId, status);
+      if (!updated) return;
+
+      setSelectedOrder((current) =>
+        current?.id === updated.id ? updated : current,
+      );
+      setCurrentPage(1);
+    } catch (error) {
+      setActionError(getApiErrorMessage(error));
     }
-
-    const updated = persistOrderStatus(
-      orderId,
-      ORDER_STATUS.APPROVED,
-      {
-        supplierId,
-      },
-    );
-
-    if (!updated) {
-      return;
-    }
-
-    setLocalOrders(
-      getOrdersForSupplier(supplierId),
-    );
-
-    setSelectedOrder((current) =>
-      current?.id === updated.id
-        ? updated
-        : current,
-    );
-
-    setCurrentPage(1);
   };
 
-  const handleRejectOrder = (orderId) => {
-    if (supplierId == null) {
-      return;
-    }
+  const handleAcceptOrder = (orderId) =>
+    changeOrderStatus(orderId, ORDER_STATUS.APPROVED);
 
-    const updated = persistOrderStatus(
-      orderId,
-      ORDER_STATUS.REJECTED,
-      {
-        supplierId,
-      },
-    );
-
-    if (!updated) {
-      return;
-    }
-
-    setLocalOrders(
-      getOrdersForSupplier(supplierId),
-    );
-
-    setSelectedOrder((current) =>
-      current?.id === updated.id
-        ? updated
-        : current,
-    );
-
-    setCurrentPage(1);
-  };
+  const handleRejectOrder = (orderId) =>
+    changeOrderStatus(orderId, ORDER_STATUS.REJECTED);
 
   return (
     <section className="min-w-0">
+      {actionError ? (
+        <div className="mb-3 rounded-lg border border-[#F5C2C2] bg-[#FEF2F2] px-4 py-3 text-[12px] font-semibold text-[#B42318]">
+          {actionError}
+        </div>
+      ) : null}
       {/* SEARCH + FILTER */}
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex w-full max-w-[500px] items-center gap-2 rounded-lg border border-[#C9CFD8] bg-white px-4 py-2.5 transition-colors focus-within:border-[#40577B] focus-within:ring-2 focus-within:ring-[#40577B]/10">

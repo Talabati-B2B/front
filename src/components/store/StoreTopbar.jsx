@@ -240,7 +240,7 @@ export default function StoreTopbar({
                               {notification.message}
                             </p>
                             <p className="mt-1 text-[9px] text-[#9AA0AA]">
-                              {notification.createdAt}
+                              {notification.time || notification.createdAt}
                             </p>
                           </div>
                         </div>
