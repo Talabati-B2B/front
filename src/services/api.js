@@ -1,4 +1,5 @@
 import axios from "axios";
+import { clearSession, getToken } from "./session";
 
 // الباك إند يرجّع Access-Control-Allow-Origin بعنوانه هو بدل عنوان الطالب،
 // فالنداء المباشر من المتصفح يسقط بـ CORS. في التطوير نترك baseURL فارغاً
@@ -13,8 +14,9 @@ export const api = axios.create({
   },
 });
 // ارسال التوكنز تلقائيا مع كل  طلب
+// توكن هذا التبويب تحديداً، لا آخر توكن سُجّل في أي تبويب (انظر session.js)
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
+  const token = getToken();
 
   if (token) {
     config.headers = {
@@ -29,8 +31,7 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
+      clearSession();
       window.location.href = "/login";
     }
     return Promise.reject(error);

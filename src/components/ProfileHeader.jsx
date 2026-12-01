@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Calendar, Building2, MapPin, Upload } from "lucide-react";
 
 function HeaderMeta({ icon: Icon, label, value }) {
@@ -13,11 +14,23 @@ function HeaderMeta({ icon: Icon, label, value }) {
 }
 
 export default function ProfileHeader({ profile, onImageChange }) {
+  const [failedSrc, setFailedSrc] = useState(null);
+
   return (
     <section className="flex flex-wrap items-center gap-8 rounded-xl border border-line border-[#00000040] bg-white px-8 py-6 shadow-sm">
       <div className="relative shrink-0">
-  <div className="flex h-26 w-26 items-center justify-center rounded-full bg-[#063154CC] text-4xl font-bold text-white">
-    {profile.initial}
+  <div className="flex h-26 w-26 items-center justify-center overflow-hidden rounded-full bg-[#063154CC] text-4xl font-bold text-white">
+    {/* صورة الحساب نفسها التي تظهر في الشريط الجانبي، وإلا الحرف الأول */}
+    {profile.avatarUrl && failedSrc !== profile.avatarUrl ? (
+      <img
+        src={profile.avatarUrl}
+        alt={profile.fullName}
+        className="h-full w-full object-cover"
+        onError={() => setFailedSrc(profile.avatarUrl)}
+      />
+    ) : (
+      profile.initial
+    )}
   </div>
 
   <input

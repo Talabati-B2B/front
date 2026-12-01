@@ -6,6 +6,7 @@ import { FiPhone } from "react-icons/fi";
 import { RiLock2Fill } from "react-icons/ri";
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
+import { isValidPalestinianId } from "../../../../utils/palestinianId";
 
 export default function StepOne({ onNext, data, setData }) {
   const {
@@ -107,7 +108,10 @@ export default function StepOne({ onNext, data, setData }) {
           icon={<FaIdCard />}
           registration={register("idNumber", {
             required: " رقم الهوية مطلوب ",
-            pattern: { value: /^\d{9}$/, message: " رقم الهوية غير صحيح " },
+            pattern: { value: /^\d{9}$/, message: " رقم الهوية يتكون من 9 أرقام " },
+            validate: (value) =>
+              isValidPalestinianId(value) ||
+              " رقم الهوية غير صحيح، تأكد من كتابته كما في بطاقتك ",
           })}
           error={errors.idNumber?.message}
         />

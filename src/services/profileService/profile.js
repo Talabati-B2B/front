@@ -60,6 +60,7 @@ export function toViewModel({ data }) {
   return {
     fullName: fullName || '—',
     initial: (user.first_name ?? '').charAt(0),
+    avatarUrl: user.avatar_url ?? null,
     email: user.email ?? '',
     role,
     roleLabel: ROLE_LABELS[role] ?? role,
@@ -95,30 +96,40 @@ export function toViewModel({ data }) {
         id: 'personal_identity',
         title: 'الهوية الشخصية',
         fileName: fileNameFrom(user.personal_identity),
-        url: null,
+        url: user.personal_identity_url ?? null,
         uploaded: Boolean(user.personal_identity),
       },
     ],
   }
 }
 
-// ما زالت هذه العمليات بلا مسار مكتمل على السيرفر: مسار
-// PUT /api/user/profile/update يشترط رفع الهوية الشخصية (وبيانات النشاط
-// كاملة في حالة need_changes)، وهو نموذج تعديل مستقل لم يُبنَ بعد.
-// نُبقيها محلية وصريحة بدل إيهام المستخدم بأن التعديل وصل للإدارة.
-let localContact = { phone: '', whatsapp: '' }
+/*
+ * إكمال ملف حساب قيد المراجعة: PUT /api/user/profile/update
+ * (multipart، فنرسل POST مع _method=PUT لأن PHP لا يقرأ ملفات PUT).
+ * السيرفر يحدّث ما يُرسل فقط، فنحفظ الاتصال والمستندات كلاً على حدة،
+ * ويرجّع الملف بنفس شكل GET /api/user/profile فنعيد منه نموذج العرض.
+ */
+async function submitProfileFields(fields) {
+  const body = new FormData()
+  body.append('_method', 'PUT')
 
-export function updateProfileContact(contact) {
-  localContact = { ...contact }
-  return Promise.resolve({
-    ok: true,
-    persisted: false,
-    source: 'local',
-    data: { ...localContact },
+  Object.entries(fields).forEach(([key, value]) => {
+    if (value !== undefined && value !== null) body.append(key, value)
   })
+
+  const res = await api.post('/api/user/profile/update', body)
+
+  return { ok: true, message: res.data?.message, profile: toViewModel(res.data) }
 }
 
-// عرض/تنزيل السجل التجاري يعملان فعلياً عبر الرابط القادم من السيرفر
+export function updateProfileContact({ phone, whatsapp }) {
+  return submitProfileFields({ phone: phone ?? '', whatsapp })
+}
+
+// المستندات التي يقبلها السيرفر من صفحة الحساب قيد المراجعة
+const UPLOADABLE_DOCUMENTS = ['personal_identity', 'commercial_register']
+
+// عرض/تنزيل المستندات يعملان عبر الرابط الموقّع القادم من السيرفر
 export function viewProfileDocument(document) {
   if (!document?.url) {
     return Promise.resolve({ ok: false, code: 'NO_DOCUMENT', action: 'view', document })
@@ -134,20 +145,19 @@ export function downloadProfileDocument(document) {
 }
 
 export function uploadProfileDocument(document, file) {
-  return Promise.resolve({
-    ok: false,
-    code: 'API_NOT_CONNECTED',
-    action: 'upload',
-    document,
-    file,
-  })
+  if (!UPLOADABLE_DOCUMENTS.includes(document?.id) || !file) {
+    return Promise.reject(new Error('مستند غير معروف'))
+  }
+
+  return submitProfileFields({ [document.id]: file })
 }
 
-export function uploadProfileImage(file) {
-  return Promise.resolve({
-    ok: false,
-    code: 'API_NOT_CONNECTED',
-    action: 'profile-image',
-    file,
-  })
+// صورة الحساب: POST /api/user/profile/avatar (يرجّع شكل GET /api/user/profile)
+export async function uploadProfileImage(file) {
+  const body = new FormData()
+  body.append('avatar', file)
+
+  const res = await api.post('/api/user/profile/avatar', body)
+
+  return { ok: true, profile: toViewModel(res.data) }
 }

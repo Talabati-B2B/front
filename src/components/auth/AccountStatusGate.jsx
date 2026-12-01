@@ -4,7 +4,6 @@ import { useAuth } from "../../context/AuthContext";
 
 // حالات الحساب كما يخزّنها السيرفر (عمود users.status)
 const APPROVED = "approved";
-const REJECTED = "rejected";
 
 function operationalPath(role) {
   return role === "store" ? "/store" : "/supplier-dashboard";
@@ -61,12 +60,9 @@ export default function AccountStatusGate({ role, children, pendingOnly = false 
     );
   }
 
-  if (user.status === REJECTED) {
-    return <Navigate to="/account-rejected" replace />;
-  }
-
-  // أي حالة غير approved (pending أو under_review أو need_changes) تبقى في
-  // شاشة الانتظار، وهي نفسها الشاشة التي تعرض ملاحظات الإدارة.
+  // أي حالة غير approved (pending أو under_review أو need_changes أو rejected)
+  // تبقى في صفحة الملف الشخصي (شاشة الانتظار)، وهي التي تعرض ملاحظات الإدارة
+  // أو سبب الرفض. (كان المرفوض يُحوَّل لمسار /account-rejected غير الموجود.)
   if (user.status === APPROVED) {
     return pendingOnly ? <Navigate to={operationalPath(role)} replace /> : children;
   }

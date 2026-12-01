@@ -36,6 +36,8 @@ function toUi(notification) {
     sentBy: "النظام",
     isRead: notification.read,
     kind: notification.type === "account_submitted" ? "account-approval" : notification.type,
+    // يفتح مراجعة الحساب نفسه مباشرة بدل قائمة الطلبات كاملة
+    accountId: notification.data?.account_id ?? null,
   };
 }
 
@@ -189,7 +191,11 @@ export default function AdminNotifications() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => setSelectedNotificationId(notification.id)}
+                        onClick={() => {
+                          setSelectedNotificationId(notification.id);
+                          // فتح الإشعار يعني قراءته
+                          if (!notification.isRead) markAsRead(notification.id);
+                        }}
                         className={`h-9 min-w-[98px] rounded-lg border px-5 text-[12px] font-medium transition ${
                           notification.isRead
                             ? "border-[#C8CBD1] text-[#8A8D95] hover:bg-[#F6F7F9]"
@@ -249,7 +255,7 @@ export default function AdminNotifications() {
                 <h3 className="mt-4 text-[15px] font-bold text-[#111827]">
                   {selectedNotification.title}
                 </h3>
-                <p className="mt-3 text-[12px] leading-6 text-[#5F636B]">
+                <p className="mt-3 whitespace-pre-line text-[12px] leading-6 text-[#5F636B]">
                   {selectedNotification.details}
                 </p>
               </div>
@@ -306,8 +312,11 @@ export default function AdminNotifications() {
               <div className="flex flex-wrap items-center gap-3 border-t border-[#E7E9ED] px-5 py-4">
                 {selectedNotification.kind === "account-approval" ? (
                   <Link
-                    to="/admin/account-review"
-                    onClick={() => markAsRead(selectedNotification.id)}
+                    to={
+                      selectedNotification.accountId
+                        ? `/admin/account-review?account=${selectedNotification.accountId}`
+                        : "/admin/account-review"
+                    }
                     className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[#062454] px-4 text-[12px] font-semibold text-white transition hover:bg-[#0A315E]"
                   >
                     مراجعة الحساب

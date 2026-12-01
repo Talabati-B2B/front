@@ -36,7 +36,7 @@ function DocumentRow({ doc, onAction }) {
 
       {doc.uploaded ? (
         <span className="shrink-0 rounded-full bg-green-50 px-3 py-1 text-xs font-bold text-success">
-          تم التحقق
+          تم الرفع
         </span>
       ) : (
         <span className="shrink-0 rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-body">
@@ -58,12 +58,14 @@ function DocumentRow({ doc, onAction }) {
     <input
       id={`document-upload-${doc.id}`}
       type="file"
+      accept={doc.id === 'personal_identity' ? '.pdf,.jpg,.jpeg,.png,.webp' : '.pdf,.jpg,.jpeg,.png'}
       className="hidden"
       onChange={(e) => {
         const file = e.target.files?.[0]
         if (file) {
           onAction?.('upload', doc, file)
         }
+        e.target.value = ''
       }}
     />
 

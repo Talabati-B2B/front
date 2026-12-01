@@ -250,20 +250,10 @@ export default function AdminUsers() {
 
     let finalReason = reason;
 
-    // السيرفر يشترط سبباً عند طلب التعديلات
+    // طلب التعديلات يتم حقلاً حقلاً في صفحة المراجعة (يحدد الأدمن ما يُعدَّل فقط)
     if (status === ACCOUNT_STATUS.NEED_CHANGES && !finalReason) {
-      const { value, isConfirmed } = await Swal.fire({
-        title: "طلب تعديلات",
-        input: "textarea",
-        inputLabel: `ما التعديلات المطلوبة من ${target.name}؟`,
-        inputValidator: (text) => (!text?.trim() ? "اكتب سبب التعديل" : undefined),
-        showCancelButton: true,
-        confirmButtonText: "إرسال",
-        cancelButtonText: "إلغاء",
-      });
-
-      if (!isConfirmed) return;
-      finalReason = value.trim();
+      navigate(`/admin/account-review?account=${accountId}`);
+      return;
     }
 
     try {

@@ -1,4 +1,5 @@
 import { api } from "../api";
+import { currentRole } from "../session";
 import placeholderImage from "../../assets/images/product-tissues.png";
 
 /*
@@ -23,13 +24,6 @@ let loadedFor = null;
 let inflight = null;
 const listeners = new Set();
 
-function currentRole() {
-  try {
-    return JSON.parse(localStorage.getItem("user") ?? "null")?.role ?? null;
-  } catch {
-    return null;
-  }
-}
 
 function endpointFor(role) {
   return role === "supplier" ? "/api/supplier/products" : "/api/store/products";

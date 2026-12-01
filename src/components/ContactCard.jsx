@@ -25,24 +25,22 @@ export default function ContactCard({ profile, onSubmit }) {
     const phonePattern = /^\+?[0-9\s()-]{7,20}$/
 
     if (!normalizedPhone || !normalizedWhatsapp) {
-      setFormStatus('Phone and WhatsApp are required.')
+      setFormStatus('رقم الهاتف ورقم الواتساب مطلوبان.')
       return
     }
 
     if (!phonePattern.test(normalizedPhone) || !phonePattern.test(normalizedWhatsapp)) {
-      setFormStatus('Enter valid contact numbers.')
+      setFormStatus('أدخل أرقام اتصال صحيحة.')
       return
     }
 
+    setFormStatus(null)
+
     try {
       const result = await onSubmit?.({ phone: normalizedPhone, whatsapp: normalizedWhatsapp })
-      setFormStatus(
-        result?.ok
-          ? 'Saved locally; not synchronized with the server.'
-          : 'Contact information could not be saved.'
-      )
+      setFormStatus(result?.ok ? 'تم حفظ معلومات الاتصال.' : 'تعذّر حفظ معلومات الاتصال.')
     } catch {
-      setFormStatus('Contact information could not be saved.')
+      setFormStatus('تعذّر حفظ معلومات الاتصال.')
     }
   }
 
@@ -93,7 +91,9 @@ export default function ContactCard({ profile, onSubmit }) {
           </div>
         </div>
 
-        <p className="sr-only" role="status" aria-live="polite">{formStatus}</p>
+        <p className="text-center text-xs font-semibold text-body" role="status" aria-live="polite">
+          {formStatus}
+        </p>
 
         <div className="mt-2 flex justify-center">
           <button

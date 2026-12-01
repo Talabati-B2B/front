@@ -1,6 +1,8 @@
 import { Navigate, Routes, Route } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import ChatWidget from "./components/chatbot/ChatWidget";
+import AccountStatusGate from "./components/auth/AccountStatusGate";
+import { resolveHomeRoute } from "./utils/authNormalize";
 
 // Landing
 import LandingPage from "./pages/landing-page/landingPage";
@@ -50,7 +52,14 @@ import AdminReports from "./pages/admin-reports/AdminReports";
 import AdminSettings from "./pages/admin-settings/AdminSettings";
 import AdminProfile from "./pages/admin-profile/AdminProfile";
 
-function ProtectedRoute({ role, children }) {
+/*
+ * حارس المسارات: الدور أولاً ثم حالة الحساب.
+ *
+ * كان يفحص الدور فقط، فمتجر أو مورد لم يعتمده الأدمن بعد يفتح لوحته كاملة
+ * بكتابة الرابط. الآن AccountStatusGate يعيد قراءة الحالة من السيرفر ويحصر
+ * الحساب غير المعتمد في صفحة ملفه (pending)، ويُخرج المعتمد منها للوحته.
+ */
+function ProtectedRoute({ role, pending = false, children }) {
   const { user, loading } = useAuth();
 
   if (loading) {
@@ -58,26 +67,18 @@ function ProtectedRoute({ role, children }) {
   }
 
   if (!user) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/login" replace />;
   }
 
   if (user.role !== role) {
-    if (user.role === "store") {
-      return <Navigate to="/store" replace />;
-    }
-
-    if (user.role === "supplier") {
-      return <Navigate to="/supplier-dashboard" replace />;
-    }
-
-    if (user.role === "admin") {
-      return <Navigate to="/admin" replace />;
-    }
-
-    return <Navigate to="/" replace />;
+    return <Navigate to={resolveHomeRoute(user.role, user.status)} replace />;
   }
 
-  return children;
+  return (
+    <AccountStatusGate role={role} pendingOnly={pending}>
+      {children}
+    </AccountStatusGate>
+  );
 }
 
 export default function App() {
@@ -113,7 +114,11 @@ export default function App() {
 
         <Route
           path="/supplierpendingdashboard"
-          element={<SupplierPendingDashboard />}
+          element={
+            <ProtectedRoute role="supplier" pending>
+              <SupplierPendingDashboard />
+            </ProtectedRoute>
+          }
         />
 
         <Route
@@ -172,7 +177,14 @@ export default function App() {
 
         {/* ================= Store Pending ================= */}
 
-        <Route path="/store/pending" element={<StorePending />} />
+        <Route
+          path="/store/pending"
+          element={
+            <ProtectedRoute role="store" pending>
+              <StorePending />
+            </ProtectedRoute>
+          }
+        />
 
         {/* ================= Store ================= */}
 

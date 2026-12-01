@@ -1,4 +1,5 @@
 import { api } from "../api";
+import { currentRole } from "../session";
 
 /*
  * الطلبات الحقيقية من السيرفر.
@@ -122,13 +123,6 @@ let loadedFor = null;
 let inflight = null;
 const listeners = new Set();
 
-function currentRole() {
-  try {
-    return JSON.parse(localStorage.getItem("user") ?? "null")?.role ?? null;
-  } catch {
-    return null;
-  }
-}
 
 function emit() {
   listeners.forEach((listener) => listener(cache));

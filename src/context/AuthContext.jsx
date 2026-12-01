@@ -6,39 +6,26 @@ import {
 } from "react";
 
 import { getMe, logout as logoutRequest } from "../services/authService";
+import {
+  clearSession as clearStoredSession,
+  readSession,
+  saveSession,
+  saveUser,
+} from "../services/session";
 import { normalizeUser } from "../utils/authNormalize";
 
 const AuthContext = createContext();
 
-function readStoredSession() {
-  const savedToken = localStorage.getItem("token");
-  const savedUser = localStorage.getItem("user");
-
-  if (!savedToken || !savedUser) {
-    return { user: null, token: null };
-  }
-
-  try {
-    return { user: JSON.parse(savedUser), token: savedToken };
-  } catch {
-    // بيانات تالفة بالتخزين المحلي — نتعامل معها كجلسة غير مسجلة
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    return { user: null, token: null };
-  }
-}
-
 export function AuthProvider({ children }) {
-  // الجلسة تُقرأ من التخزين المحلي مرة واحدة عند الإقلاع (بدون وميض أو setState داخل effect)
-  const [session] = useState(readStoredSession);
+  // جلسة هذا التبويب تُقرأ مرة واحدة عند الإقلاع (انظر services/session.js)
+  const [session] = useState(readSession);
   const [user, setUser] = useState(session.user);
   const [token, setToken] = useState(session.token);
   const loading = false;
 
   // Login
   const loginUser = (userData, userToken) => {
-    localStorage.setItem("token", userToken);
-    localStorage.setItem("user", JSON.stringify(userData));
+    saveSession(userToken, userData);
 
     setUser(userData);
     setToken(userToken);
@@ -55,7 +42,7 @@ export function AuthProvider({ children }) {
     const fresh = normalizeUser(await getMe());
 
     if (fresh) {
-      localStorage.setItem("user", JSON.stringify(fresh));
+      saveUser(fresh);
       setUser(fresh);
     }
 
@@ -63,10 +50,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const clearSession = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    sessionStorage.removeItem("token");
-    sessionStorage.removeItem("user");
+    clearStoredSession();
     setUser(null);
     setToken(null);
   };

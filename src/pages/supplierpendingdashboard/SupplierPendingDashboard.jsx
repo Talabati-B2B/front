@@ -17,6 +17,9 @@ import DocumentsCard from '../../components/DocumentsCard'
 import ContactCard from '../../components/ContactCard'
 import NotesCard from '../../components/NotesCard'
 import PendingStatusBar from '../../components/PendingStatusBar'
+import PendingReviewNotice from '../../components/auth/PendingReviewNotice'
+import Swal from 'sweetalert2'
+import { getApiErrorMessage } from '../../utils/apiError'
 
 function SupplierPendingDashboard() {
   const { user, refreshUser } = useAuth()
@@ -43,15 +46,34 @@ function SupplierPendingDashboard() {
     }
   }, [])
 
-  const handleContactSubmit = (contact) => updateProfileContact(contact)
+  // كل حفظ يرجّع الملف المحدَّث من السيرفر، فنعرضه مباشرة ونبلّغ بالنتيجة
+  const saveToServer = async (request, successText) => {
+    try {
+      const result = await request()
+      if (result?.profile) setProfile(result.profile)
+      Swal.fire({ icon: 'success', title: successText, text: result?.message, timer: 2200, showConfirmButton: false })
+      return result
+    } catch (error) {
+      Swal.fire({ icon: 'error', title: 'تعذّر الحفظ', text: getApiErrorMessage(error) })
+      return { ok: false }
+    }
+  }
+
+  const handleContactSubmit = (contact) =>
+    saveToServer(() => updateProfileContact(contact), 'تم حفظ معلومات الاتصال')
 
   const handleDocumentAction = (action, document, file) => {
     if (action === 'view') return viewProfileDocument(document)
     if (action === 'download') return downloadProfileDocument(document)
-    return uploadProfileDocument(document, file)
+    return saveToServer(() => uploadProfileDocument(document, file), `تم رفع ${document.title}`)
   }
 
-  const handleProfileImageChange = (file) => uploadProfileImage(file)
+  // الصورة تظهر في رأس الصفحة وفي الشريط الجانبي (يقرأ من AuthContext) فنحدّثهما معاً
+  const handleProfileImageChange = async (file) => {
+    const result = await saveToServer(() => uploadProfileImage(file), 'تم تحديث الصورة')
+    if (result?.ok) refreshUser().catch(() => {})
+    return result
+  }
 
   if (profileError) {
     return (
@@ -100,6 +122,8 @@ function SupplierPendingDashboard() {
       <Sidebar />
 
       <main className="flex flex-1 flex-col gap-4 pb-8 pl-14 pr-3 pt-16">
+        <PendingReviewNotice status={approvalStatus} profile={displayProfile} />
+
         {approvalStatus === 'need_changes' ? (
           <section className="flex flex-col gap-3 rounded-xl border border-[#F2C8AD] bg-[#FFF8F3] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>

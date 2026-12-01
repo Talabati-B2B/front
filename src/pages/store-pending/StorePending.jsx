@@ -22,15 +22,19 @@ import {
 
 import logo from "../../assets/images/dachboard_Logo.svg";
 
-import {
-  savePendingContactMock,
-  savePendingNotesMock,
-} from "../../services/store/storePending.mock";
+import { savePendingNotesMock } from "../../services/store/storePending.mock";
 import PendingStatusBar from "../../components/PendingStatusBar";
+import PendingReviewNotice from "../../components/auth/PendingReviewNotice";
+import Swal from "sweetalert2";
+import { getApiErrorMessage } from "../../utils/apiError";
 
 import {
   fetchUserProfile,
   toViewModel,
+  updateProfileContact,
+  uploadProfileDocument,
+  uploadProfileImage,
+  viewProfileDocument,
 } from "../../services/profileService/profile";
 
 
@@ -197,13 +201,15 @@ function StoreInfoCard({ profile }) {
 function ContactCard({
   initialPhone,
   initialWhatsapp,
+  onSave,
 }) {
   const [phone, setPhone] = useState(initialPhone);
   const [whatsapp, setWhatsapp] = useState(initialWhatsapp);
   const [errors, setErrors] = useState({});
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
     const nextErrors = {};
@@ -232,12 +238,15 @@ function ContactCard({
       return;
     }
 
-    savePendingContactMock({
+    setSaving(true);
+
+    const result = await onSave({
       phone: normalizedPhone,
       whatsapp: normalizedWhatsapp,
     });
 
-    setSaved(true);
+    setSaving(false);
+    setSaved(Boolean(result?.ok));
   };
 
   return (
@@ -349,7 +358,7 @@ function ContactCard({
           aria-live="polite"
         >
           {saved
-            ? "تم حفظ معلومات الاتصال محلياً"
+            ? "تم حفظ معلومات الاتصال"
             : ""}
         </p>
 
@@ -362,9 +371,10 @@ function ContactCard({
         <div className="pt-2 text-center">
           <button
             type="submit"
-            className="min-h-11 min-w-[135px] rounded-lg bg-[#FF7024] px-8 text-[14px] font-bold text-white transition-colors hover:bg-[#EA641B]"
+            disabled={saving}
+            className="min-h-11 min-w-[135px] rounded-lg bg-[#FF7024] px-8 text-[14px] font-bold text-white transition-colors hover:bg-[#EA641B] disabled:opacity-60"
           >
-            حفظ
+            {saving ? "جارٍ الحفظ..." : "حفظ"}
           </button>
         </div>
       </form>
@@ -412,7 +422,7 @@ function DocumentRow({
         }`}
       >
         {isUploaded
-          ? "تم التحقق"
+          ? "تم الرفع"
           : "غير مرفوع"}
       </span>
 
@@ -433,6 +443,11 @@ function DocumentRow({
           <input
             ref={inputRef}
             type="file"
+            accept={
+              document.id === "personal_identity"
+                ? ".pdf,.jpg,.jpeg,.png,.webp"
+                : ".pdf,.jpg,.jpeg,.png"
+            }
             className="hidden"
             onChange={(event) => {
               const file =
@@ -440,7 +455,7 @@ function DocumentRow({
 
               if (file) {
                 onUpload(
-                  document.id,
+                  document,
                   file,
                 );
               }
@@ -481,37 +496,13 @@ function DocumentRow({
   );
 }
 
+// المستندات من السيرفر؛ الرفع يمرّ عبر الصفحة التي تحدّث الملف من الرد
 function DocumentsCard({
-  initialDocuments,
+  documents,
+  onUpload,
 }) {
-  const [documents, setDocuments] =
-    useState(initialDocuments);
-
-  const handleUpload = (
-    documentId,
-    file,
-  ) => {
-    setDocuments((current) =>
-      current.map((document) =>
-        document.id === documentId
-          ? {
-              ...document,
-              uploaded: true,
-              verified: false,
-              fileName: file.name,
-            }
-          : document,
-      ),
-    );
-  };
-
   const handleView = (document) => {
-    window.alert(
-      `معاينة محلية: ${
-        document.fileName ||
-        document.title
-      }`,
-    );
+    viewProfileDocument(document);
   };
 
   return (
@@ -532,7 +523,7 @@ function DocumentsCard({
           <DocumentRow
             key={document.id}
             document={document}
-            onUpload={handleUpload}
+            onUpload={onUpload}
             onView={handleView}
           />
         ))}
@@ -676,27 +667,67 @@ export default function StorePending() {
     refreshUser().catch(() => {});
   };
 
-  const handleAvatarChange = (
+  // كل حفظ يرجّع الملف المحدَّث من السيرفر، فنعرضه مباشرة ونبلّغ بالنتيجة
+  const saveToServer = async (request, successText) => {
+    try {
+      const result = await request();
+      if (result?.profile) setFetchedProfile(result.profile);
+      Swal.fire({
+        icon: "success",
+        title: successText,
+        text: result?.message,
+        timer: 2200,
+        showConfirmButton: false,
+      });
+      return result;
+    } catch (error) {
+      Swal.fire({
+        icon: "error",
+        title: "تعذّر الحفظ",
+        text: getApiErrorMessage(error),
+      });
+      return { ok: false };
+    }
+  };
+
+  const handleContactSave = (contact) =>
+    saveToServer(
+      () => updateProfileContact(contact),
+      "تم حفظ معلومات الاتصال",
+    );
+
+  const handleDocumentUpload = (document, file) =>
+    saveToServer(
+      () => uploadProfileDocument(document, file),
+      `تم رفع ${document.title}`,
+    );
+
+  const handleAvatarChange = async (
     event,
   ) => {
     const file =
       event.target.files?.[0];
 
+    event.target.value = "";
+
     if (!file) {
       return;
     }
 
-    const reader = new FileReader();
+    // معاينة فورية، ثم الحفظ على السيرفر (ترجع للصورة السابقة إن فشل)
+    const preview = URL.createObjectURL(file);
+    setAvatarSrc(preview);
 
-    reader.onload = () =>
-      setAvatarSrc(
-        String(reader.result ?? ""),
-      );
+    await saveToServer(
+      () => uploadProfileImage(file),
+      "تم تحديث الصورة",
+    );
 
-    reader.readAsDataURL(file);
-
-    event.target.value = "";
+    setAvatarSrc("");
+    URL.revokeObjectURL(preview);
   };
+
+  const shownAvatar = avatarSrc || profile.avatarUrl;
 
   return (
     <div
@@ -720,6 +751,13 @@ export default function StorePending() {
 
         <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-[#F5F6F8] px-4 py-6 sm:px-6 lg:px-8">
           <div className="mx-auto w-full max-w-[1320px]">
+
+            <div className="mb-5">
+              <PendingReviewNotice
+                status={accountStatus}
+                profile={profile}
+              />
+            </div>
 
             {accountStatus ===
             "need_changes" ? (
@@ -758,9 +796,9 @@ export default function StorePending() {
               <div className="grid items-center gap-7 lg:grid-cols-[auto_minmax(220px,0.85fr)_minmax(0,1.7fr)]">
                 <div className="relative mx-auto shrink-0 lg:mx-0">
                   <div className="flex h-[92px] w-[92px] items-center justify-center overflow-hidden rounded-full bg-[#476C8F] text-[40px] font-bold text-white">
-                    {avatarSrc ? (
+                    {shownAvatar ? (
                       <img
-                        src={avatarSrc}
+                        src={shownAvatar}
                         alt={profile.fullName}
                         className="h-full w-full object-cover"
                       />
@@ -830,8 +868,11 @@ export default function StorePending() {
             <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
               <div className="space-y-6">
                 <DocumentsCard
-                  initialDocuments={
+                  documents={
                     profile.documents
+                  }
+                  onUpload={
+                    handleDocumentUpload
                   }
                 />
 
@@ -849,6 +890,9 @@ export default function StorePending() {
                   }
                   initialWhatsapp={
                     profile.whatsapp
+                  }
+                  onSave={
+                    handleContactSave
                   }
                 />
               </div>
